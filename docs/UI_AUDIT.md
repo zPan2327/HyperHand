@@ -371,3 +371,35 @@ hero 顶距 `contentTop + 40 + 52`、占位 `heroHeight + 52 + 40 + 126`（`onSi
 - `motionevent` 按住横滑：指示块连续跟随，胶囊几何不变。
 
 需要一条录像或更具体的现象描述才能定位。
+
+---
+
+## 13. 对话框官方化 + 底栏去掉外部驱动（2026-11-30 傍晚）
+
+### 13.1 为什么之前"像手绘"
+
+旧 `SettingsPage` / `RestartAction` 里的对话框与滚轮，是原作者按 miuix 规格**手写**的
+（`MiuixDialog` + `LocalNumberPicker` + 自绘按钮），我迁移时按「样式守恒」原样搬了，
+所以看起来是"仿 miuix"而不是 miuix。
+
+现在全部换成官方组件：
+
+| 位置 | 原来 | 现在 |
+|---|---|---|
+| 重启作用域确认 | `Dialog` + 自绘卡片 + `HyperPrimaryButton` | `WindowDialog` + `TextButton` |
+| 数值选择 | `Dialog` + `LocalNumberPicker` | `WindowDialog` + `NumberPicker` + `TextButton` |
+
+**为什么用 `WindowDialog` 而不是 `OverlayDialog`**：`OverlayDialog` 画在同一窗口内，
+会被液态底栏盖住（实测按钮文字被胶囊遮住）；`WindowDialog` 是独立窗口，层级正确。
+
+### 13.2 底栏"乱跳"的根因
+
+本项目的 `LiquidGlassNavigationBar` 是从 Kyant0/AndroidLiquidGlass 的
+`LiquidBottomTabs` 改的，但多了一个 **`position: Float?` 外部驱动通道**
+（View 时代 `setPagePosition` 的遗留）。宿主每帧 `snapToValue(hostPosition)`，
+pager 停下后又 `animateToValue(selectedIndex)` —— 两套驱动抢同一只 `Animatable`，
+表现就是胶囊乱跳。
+
+上游组件**没有**这个入口：只有 `selectedIndex` 入参 + `onTabSelected` 回调，
+位置动画全部内部完成。本轮把 `position` 从组件、包装层、宿主三处删干净，
+恢复成上游契约。复测：来回滑 3 轮后底栏区域像素零差异。

@@ -147,23 +147,10 @@ private fun HyperHandApp(
     val scope = rememberCoroutineScope()
     val overview by overviewVm.state.collectAsState()
     val settings by settingsVm.values.collectAsState()
-    // 指示器的跟手位置。
-    //
-    // **不能用 `collectIsDraggedAsState()`**：真机实测（`input motionevent` 分段按住截图）
-    // 拖动整页时 `pagerState.interactionSource` 并不产生 DragInteraction，`dragged`
-    // 恒为 false → `position` 恒为 null → 指示器整段拖动都钉在原 tab、松手后才跳到目标。
-    // 用户看到的就是「底栏位置漂移 / 不跟手」。
-    //
-    // `isScrollInProgress` 在手指拖动与 fling/吸附期间都为 true，正是需要的区间：
-    // 滚动期间指示器跟随 `currentPage + offsetFraction`，停下后回到 null 走自己的弹簧。
-    val scrollInProgress = pagerState.isScrollInProgress
-    val pagePosition by remember {
-        derivedStateOf { pagerState.currentPage + pagerState.currentPageOffsetFraction }
-    }
-    // 概览页右上角的重启按钮（与设置页共用同一套 RootShell 流程）。
+    // 底栏的选中态只跟 pagerState.currentPage 走；拖动/弹簧由底栏内部负责。
+    // （上游 LiquidBottomTabs 也是这个契约：只有 selectedIndex，没有连续位置入口。）
     var confirmRestart by remember { mutableStateOf(false) }
     var restartStatus by remember { mutableStateOf("") }
-
     // 顶部只认状态栏（小米 14 上 mandatorySystemGestures.top 是 170px ≠ 状态栏 134px，
     // 取并集会让内容整体下移 12dp）；底部取 systemBars 与 systemGestures 的较大值
     // （Android 15+ 手势导航下 systemBars.bottom 可能返回 0）。
@@ -216,7 +203,6 @@ private fun HyperHandApp(
             selectedIndex = pagerState.currentPage,
             onItemClick = { scope.launch { pagerState.animateScrollToPage(it) } },
             backdrop = backdrop,
-            position = if (scrollInProgress) pagePosition else null,
             // 显式给出底部让位，避免组件内部在「insets 还没到」时走 36dp 兜底、
             // 之后又换成 8dp + inset 造成的整条底栏位移。
             bottomPadding = maxOf(with(density) { bottomPx.toDp() }, 28.dp) + 8.dp,

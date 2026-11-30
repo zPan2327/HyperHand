@@ -212,11 +212,6 @@ internal fun IosLiquidGlassNavigationBar(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
     /**
-     * 跟手的指示器位置（0..tabsCount-1 的连续值），供宿主在页面横滑时驱动。
-     * 为 null 时行为与原来完全一致（只由 [selectedIndex] 与自身拖拽驱动）。
-     */
-    position: Float? = null,
-    /**
      * 覆盖底栏自身预留的底部内边距。为 null 时按系统导航栏 inset 自行计算。
      *
      * 嵌入到普通 View 里时（HyperHand 的底栏是 FrameLayout 的一个子 View，宿主已经用
@@ -351,38 +346,28 @@ internal fun IosLiquidGlassNavigationBar(
         )
     }
 
-    // 宿主横滑页面时，指示器直接跟到手指的位置（原 GlassBar 的 setPagePosition 语义）；
-    // 宿主把跟手位置收回（position 变回 null）时，落到 selectedIndex 上，避免停在两格之间。
+    // 指示器只由两个来源驱动：自身拖拽、以及宿主的 [selectedIndex]。
     //
-    // 这里刻意不用 LaunchedEffect(position, ...)：position 是每帧都在变的连续值，把它当 key
-    // 会每帧「取消 + 重建」一个协程，重建的空档就是一帧不更新 —— 实测表现为指示器走两步停
-    // 三帧、再猛跳一下。改成单个长驻协程 + snapshotFlow，每帧只做一次赋值。
+    // 上游（Kyant0/AndroidLiquidGlass 的 LiquidBottomTabs）就是这个契约 —— 它**没有**
+    // 外部「连续位置」入口。本文件此前多出一个 `position` 参数（从 View 时代的
+    // `setPagePosition` 沿用），宿主每帧 `snapToValue` 后再 `animateToValue`，
+    // 两套驱动互相抢同一只 Animatable，表现就是胶囊乱跳。这里删掉该通道。
     //
-    // 关键：effect 只启动一次，直接引用 position / selectedIndex 这两个参数会把「首次组合
-    // 时的值」永久捕获下来（选中项永远在往初始那一格跑）。必须经 rememberUpdatedState 读。
-    val latestPosition by rememberUpdatedState(position)
+    // 用 snapshotFlow + rememberUpdatedState：effect 只启动一次，参数经
+    // rememberUpdatedState 读取，避免把首次组合的值永久捕获。
     val latestSelected by rememberUpdatedState(selectedIndex)
     LaunchedEffect(dampedDrag) {
-        snapshotFlow { Triple(latestPosition, latestSelected, selfGesturing) }
-            .collect { (hostPosition, sel, self) ->
-                when {
-                    // 正在拖底栏：位置归拖拽所有，宿主的跟手值一律不理会。
-                    self -> Unit
-                    hostPosition != null -> {
-                        dampedDrag.snapToValue(hostPosition)
-                    }
-                    else -> {
-                        if (currentIndex != sel) currentIndex = sel
-                        // 按下时 onDragStarted 已经启动了朝这一格的归位动画，宿主 select 回来
-                        // 再起一次会把速度清零、从当前位置重新加速 —— 视觉上就是「顿一下再窜出去」。
-                        val alreadyHeading = !dampedDrag.isExternallyDriven &&
-                            dampedDrag.targetValue == sel.toFloat()
-                        if (!alreadyHeading &&
-                            kotlin.math.abs(dampedDrag.value - sel) > 0.01f
-                        ) {
-                            dampedDrag.animateToValue(sel.toFloat())
-                        }
-                    }
+        snapshotFlow { latestSelected to selfGesturing }
+            .collect { (sel, self) ->
+                // 正在拖底栏：位置归拖拽所有。
+                if (self) return@collect
+                if (currentIndex != sel) currentIndex = sel
+                // 按下时 onDragStarted 已经启动了朝这一格的归位动画，宿主 select 回来
+                // 再起一次会把速度清零、从当前位置重新加速 —— 视觉上就是「顿一下再窜出去」。
+                val alreadyHeading = !dampedDrag.isExternallyDriven &&
+                    dampedDrag.targetValue == sel.toFloat()
+                if (!alreadyHeading && kotlin.math.abs(dampedDrag.value - sel) > 0.01f) {
+                    dampedDrag.animateToValue(sel.toFloat())
                 }
             }
     }

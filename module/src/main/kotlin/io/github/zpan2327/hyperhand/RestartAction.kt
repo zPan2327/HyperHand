@@ -15,7 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.window.WindowDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -75,46 +76,29 @@ fun RestartConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val colors = hyperColors
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 420.dp)
-                .background(colors.card, SquircleShape(32.dp))
-                .padding(24.dp),
+    // miuix 官方 OverlayDialog：标题/摘要/圆角/遮罩/进出场都由库负责，
+    // 按钮用官方 TextButton（不再是自绘的 HyperPrimaryButton + Dialog 组合）。
+    WindowDialog(
+        show = true,
+        title = stringResource(R.string.main_041),
+        summary = stringResource(R.string.main_042),
+        onDismissRequest = onDismiss,
+        onDismissFinished = {},
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            HyperTextLabel(
-                text = stringResource(R.string.main_041),
-                color = colors.title,
-                size = HyperText.hero,
-                weight = HyperWeight.medium,
-                lineHeight = 26.sp,
+            TextButton(
+                text = stringResource(android.R.string.cancel),
+                modifier = Modifier.weight(1f),
+                onClick = onDismiss,
             )
-            HyperTextLabel(
-                text = stringResource(R.string.main_042),
-                color = colors.summary,
-                size = HyperText.sum,
-                lineHeight = 19.sp,
-                modifier = Modifier.padding(top = 8.dp),
+            TextButton(
+                text = stringResource(R.string.main_043),
+                modifier = Modifier.weight(1f),
+                onClick = onConfirm,
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HyperSecondaryButton(
-                    text = stringResource(android.R.string.cancel),
-                    modifier = Modifier.weight(1f),
-                    onClick = onDismiss,
-                )
-                HyperPrimaryButton(
-                    text = stringResource(R.string.main_043),
-                    modifier = Modifier.weight(1f),
-                    onClick = onConfirm,
-                )
-            }
         }
     }
 }

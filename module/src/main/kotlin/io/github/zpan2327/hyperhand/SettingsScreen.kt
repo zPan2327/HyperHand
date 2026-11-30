@@ -36,6 +36,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
+import top.yukonga.miuix.kmp.basic.NumberPicker
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.window.WindowDialog
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -513,51 +516,43 @@ private fun NumberPickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit,
 ) {
-    val colors = hyperColors
-    var selected by remember { mutableIntStateOf(initialIndex.coerceIn(0, labels.lastIndex.coerceAtLeast(0))) }
     val last = (labels.size - 1).coerceAtLeast(0)
+    var selected by remember {
+        mutableIntStateOf(initialIndex.coerceIn(0, last))
+    }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
+    // miuix 官方组合：OverlayDialog + NumberPicker + TextButton。
+    // 之前是自绘的 Dialog + LocalNumberPicker（glass/dialogs 里那份手写滚轮），
+    // 圆角、遮罩、滚动阻尼、选中态全要自己维护，和系统观感对不上。
+    WindowDialog(
+        show = true,
+        title = title,
+        onDismissRequest = onDismiss,
+        onDismissFinished = {},
+    ) {
+        NumberPicker(
+            value = selected,
+            onValueChange = { selected = it },
+            range = 0..last,
+            label = { labels.getOrNull(it) ?: "" },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 420.dp)
-                .background(colors.card, SquircleShape(32.dp))
-                .padding(24.dp),
+                .padding(top = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            HyperTextLabel(
-                text = title,
-                color = colors.title,
-                size = HyperText.row,
-                weight = HyperWeight.medium,
-                lineHeight = 22.sp,
+            TextButton(
+                text = stringResource(android.R.string.cancel),
+                modifier = Modifier.weight(1f),
+                onClick = onDismiss,
             )
-            LocalNumberPicker(
-                value = selected.coerceIn(0, last),
-                onValueChange = { selected = it },
-                range = 0..last,
-                label = { labels.getOrNull(it) ?: "" },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp),
+            TextButton(
+                text = stringResource(android.R.string.ok),
+                modifier = Modifier.weight(1f),
+                onClick = { onConfirm(selected) },
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HyperSecondaryButton(
-                    text = stringResource(android.R.string.cancel),
-                    modifier = Modifier.weight(1f),
-                    onClick = onDismiss,
-                )
-                HyperPrimaryButton(
-                    text = stringResource(android.R.string.ok),
-                    modifier = Modifier.weight(1f),
-                    onClick = { onConfirm(selected) },
-                )
-            }
         }
     }
 }

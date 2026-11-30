@@ -37,8 +37,6 @@ import top.yukonga.miuix.kmp.theme.lightColorScheme
  *
  * @param backdrop 内容采样器。全 Compose 时传 `rememberLayerBackdrop()`，
  *   并给被采样的内容挂 `Modifier.layerBackdrop(backdrop)`；传 null 时退化为纯 tinted 胶囊。
- * @param position 横滑过程中的连续位置（0..tabsCount-1），指示器直接跟手。
- *   代码切页时传 null，让指示器走自己的弹簧（避免「飞一帧、卡三帧、再跳一下」）。
  * @param bottomPadding 胶囊底边以下的预留（dp）。为 null 时由组件按系统导航栏 inset 自行计算；
  *   宿主已经用 margin 让开系统栏时应显式给出，否则会重复叠加一遍 inset。
  * @param accent 选中态强调色（对应桥的 `setAccentColor`）。null 用 `#3482FF`。
@@ -50,11 +48,9 @@ fun HyperGlassNavBar(
     onItemClick: (Int) -> Unit,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
-    position: Float? = null,
     bottomPadding: Dp? = null,
     accent: Color? = null,
     isDark: Boolean = isNight(),
-    redrawSignal: Int = 0,
 ) {
     // miuix 默认主题色与本项目的设计 token 同源（primary #3482FF、surfaceContainer #FFFFFF），
     // 所以只用宿主的强调色覆盖 primary，其余取默认值 —— 与桥里的做法完全一致。
@@ -70,12 +66,10 @@ fun HyperGlassNavBar(
             selectedIndex = selectedIndex,
             onItemClick = onItemClick,
             backdrop = backdrop,
-            position = position,
             bottomPadding = bottomPadding,
             // 胶囊在这个 Composable 里是顶格画的，按下时容器整体放大 + 10dp 投影。
             // 没有余量时胶囊顶边会被宿主边界削平成一条直线（桥的注释里记过这个坑）。
             modifier = modifier.padding(top = OverhangRoom),
-            redrawSignal = redrawSignal,
         )
     }
 }

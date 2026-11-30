@@ -181,7 +181,6 @@ class HyperGlassBarView @JvmOverloads constructor(
                     listener?.onSelected(index)
                 },
                 backdrop = backdrop,
-                position = pagePosition,
                 // 宿主已经用 margin 让开系统导航栏，组件不要再叠加一遍 inset。
                 bottomPadding = bottomRoomDp.dp,
                 // 胶囊在这个 Composable 里是顶格画的，按下时容器会整体放大 + 10dp 投影。

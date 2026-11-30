@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -140,6 +142,26 @@ private fun GlassPreview() {
                 )
             }
         }
+
+        // 判据四的关键：把一个**原生 View** 塞进 Compose 树（AndroidView），
+        // 并且摆到玻璃胶囊正后方。如果玻璃里能映出这块粉色，说明 layerBackdrop 能采样
+        // AndroidView 的内容 —— 那么「外壳先 Compose 化、三页暂用 AndroidView 包旧 View」
+        // 这条渐进路径成立。如果映不出来（一片空白/底色），就必须三页同时迁移。
+        AndroidView(
+            factory = { ctx ->
+                android.widget.TextView(ctx).apply {
+                    text = "AndroidView 原生内容"
+                    setTextColor(0xFF000000.toInt())
+                    textSize = 20f
+                    gravity = android.view.Gravity.CENTER
+                    setBackgroundColor(0xFFEC4899.toInt())
+                }
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 26.dp)
+                .size(300.dp, 96.dp),
+        )
 
         // 底栏：与桥的几何一致（左右 20dp 外边距、贴底），bottomPadding 交给组件按 inset 自算。
         HyperGlassNavBar(

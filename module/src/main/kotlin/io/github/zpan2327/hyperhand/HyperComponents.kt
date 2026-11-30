@@ -30,6 +30,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownDefaults
+import top.yukonga.miuix.kmp.popup.OverlayDropdownPopup
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -668,4 +674,76 @@ fun HyperPage(
 @Composable
 fun HyperCardGap() {
     Spacer(Modifier.height(HyperDimens.cardGap))
+}
+
+/**
+ * 选择类行（对应旧 `Ui.choiceRow` + `choiceDropdown`）—— 点行弹 **MIUIX 的下拉浮层**，
+ * 不是自造对话框。
+ *
+ * 这一点是「像不像」的关键：旧实现走的是 `MiuixDropdownHost` → `OverlayDropdownPopup`
+ * （锚在行下方的浮层、背景压暗、勾选态、进出场动画全由库负责）。迁移时我图省事用了
+ * `Dialog`（屏幕居中 + 全屏遮罩），位置、遮罩、动画三样都不一样，所以一眼就不像。
+ *
+ * `renderInRootScaffold = false`：用本地 Popup 而不是根 Scaffold，避免为新入口引入
+ * 一个只为弹层存在的 Scaffold 层级；层级不够时再改成 true。
+ */
+@Composable
+fun HyperDropdownRow(
+    title: String,
+    summary: String?,
+    options: List<String>,
+    selectedIndex: Int,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onSelect: (Int) -> Unit,
+) {
+    val c = hyperColors
+    var expanded by remember { mutableStateOf(false) }
+
+    Box {
+        HyperRowShell(
+            modifier = modifier
+                .hyperPressable(
+                    onClick = { if (enabled) expanded = true },
+                    enabled = enabled,
+                )
+                .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
+        ) {
+            HyperTwoLine(title, summary, Modifier.weight(1f))
+            Spacer(Modifier.width(12.dp))
+            HyperTextLabel(
+                text = options.getOrElse(selectedIndex) { "" },
+                color = c.chevron,
+                size = HyperText.sum,
+                lineHeight = HyperLineHeight.summary,
+                textAlign = TextAlign.End,
+                modifier = Modifier.widthIn(max = hyperValueMaxWidth()),
+            )
+            DropdownArrowEnd()
+        }
+
+        // 选项自带 MIUIX 的触感与选中态，不再叠加我们自己的震动。
+        OverlayDropdownPopup(
+            entries = listOf(
+                DropdownEntry(
+                    items = options.mapIndexed { index, label ->
+                        DropdownItem(
+                            text = label,
+                            selected = index == selectedIndex,
+                            onClick = {
+                                expanded = false
+                                onSelect(index)
+                            },
+                        )
+                    },
+                ),
+            ),
+            show = expanded,
+            onDismiss = { expanded = false },
+            onDismissFinished = {},
+            maxHeight = 420.dp,
+            dropdownColors = DropdownDefaults.dropdownColors(),
+            renderInRootScaffold = false,
+        )
+    }
 }

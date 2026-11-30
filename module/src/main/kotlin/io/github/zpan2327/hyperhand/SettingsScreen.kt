@@ -1,5 +1,8 @@
 package io.github.zpan2327.hyperhand
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -40,6 +44,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+
+/**
+ * 卡片高度变化的动画：开关切换时卡片平滑收缩/展开。
+ *
+ * 旧实现 `expand()` 是手写 ValueAnimator 把容器高度从 0 量到 measuredHeight；Compose 侧
+ * 用 `animateContentSize` 做同一件事 —— 内容增删后高度平滑过渡，不再「瞬间出现/消失」。
+ * 刚度取 400（StiffnessMediumLow），与旧实现 300ms 的减速曲线观感接近。
+ */
+private val CARD_RESIZE: FiniteAnimationSpec<IntSize> =
+    spring(dampingRatio = 1f, stiffness = 400f)
 
 /**
  * 「设置」页 —— 复刻 `SettingsPage.java` 的版式与数据流。
@@ -106,7 +120,7 @@ fun SettingsScreen(
         ) {
             // ================================================== 1. 按键映射
             HyperSectionTitle(stringResource(R.string.set_001))
-            HyperCard {
+            HyperCard(modifier = Modifier.animateContentSize(CARD_RESIZE)) {
                 HyperSwitchRow(
                     title = stringResource(R.string.set_002),
                     summary = stringResource(R.string.set_003),
@@ -139,7 +153,7 @@ fun SettingsScreen(
 
             // ================================================== 2. 单手模式增强
             HyperSectionTitle(stringResource(R.string.set_005))
-            HyperCard {
+            HyperCard(modifier = Modifier.animateContentSize(CARD_RESIZE)) {
                 HyperSwitchRow(
                     title = stringResource(R.string.set_006),
                     summary = stringResource(R.string.set_007),
@@ -150,19 +164,12 @@ fun SettingsScreen(
                 if (values.enabled) {
                     // -------------------------------------------- 常用
                     val modes = remember(context) { Cfg.modeShort(context) }
-                    HyperChoiceRow(
+                    HyperDropdownRow(
                         title = stringResource(R.string.set_008),
                         summary = stringResource(R.string.set_009),
-                        selectedText = modes.getOrElse(values.mode) { "" },
-                        onClick = {
-                            chooser = ChoiceRequest(
-                                title = context.getString(R.string.set_008),
-                                labels = modes.toList(),
-                                summaries = Cfg.modeSummaries(context).toList(),
-                                selected = values.mode,
-                                onPick = { vm.applyMode(it) },
-                            )
-                        },
+                        options = modes.toList(),
+                        selectedIndex = values.mode,
+                        onSelect = { vm.applyMode(it) },
                     )
                     HyperSwitchRow(
                         title = stringResource(R.string.set_010),
@@ -254,21 +261,14 @@ fun SettingsScreen(
                             vm.edit { it.copy(blurDim = v) }
                         }
                         val curves = remember(context) { Cfg.animCurveShort(context) }
-                        HyperChoiceRow(
+                        HyperDropdownRow(
                             title = stringResource(R.string.set_051),
                             summary = stringResource(R.string.set_052),
-                            selectedText = curves.getOrElse(values.animCurve) { "" },
-                            onClick = {
-                                chooser = ChoiceRequest(
-                                    title = context.getString(R.string.set_051),
-                                    labels = curves.toList(),
-                                    summaries = Cfg.animCurveSummaries(context).toList(),
-                                    selected = values.animCurve,
-                                    onPick = { picked ->
-                                        vm.edit { it.copy(animCurve = picked) }
-                                        vm.commitAnimNow()
-                                    },
-                                )
+                            options = curves.toList(),
+                            selectedIndex = values.animCurve,
+                            onSelect = { picked ->
+                                vm.edit { it.copy(animCurve = picked) }
+                                vm.commitAnimNow()
                             },
                         )
                         NumberRow(stringResource(R.string.set_053), stringResource(R.string.set_054), "×", values.animScale, 2, 0.60f, 2.00f, 0.05f) { v ->
@@ -282,20 +282,13 @@ fun SettingsScreen(
                             vm.edit { it.copy(topShadeDyDp = v) }
                         }
                         val sides = remember(context) { Cfg.topSideShort(context) }
-                        HyperChoiceRow(
+                        HyperDropdownRow(
                             title = stringResource(R.string.set_060),
                             summary = stringResource(R.string.set_061),
-                            selectedText = sides.getOrElse(values.topShadeSide) { "" },
+                            options = sides.toList(),
+                            selectedIndex = values.topShadeSide,
                             enabled = values.topShade,
-                            onClick = {
-                                chooser = ChoiceRequest(
-                                    title = context.getString(R.string.set_060),
-                                    labels = sides.toList(),
-                                    summaries = Cfg.topSideSummaries(context).toList(),
-                                    selected = values.topShadeSide,
-                                    onPick = { picked -> vm.edit { it.copy(topShadeSide = picked) } },
-                                )
-                            },
+                            onSelect = { picked -> vm.edit { it.copy(topShadeSide = picked) } },
                         )
                         HyperSwitchRow(
                             title = stringResource(R.string.set_062),
@@ -342,7 +335,7 @@ fun SettingsScreen(
 
             // ================================================== 3. 快捷菜单滑选
             HyperSectionTitle(stringResource(R.string.set_081))
-            HyperCard {
+            HyperCard(modifier = Modifier.animateContentSize(CARD_RESIZE)) {
                 HyperSwitchRow(
                     title = stringResource(R.string.set_082),
                     summary = stringResource(R.string.set_083),
@@ -365,22 +358,15 @@ fun SettingsScreen(
             // ================================================== 4. 个性化
             HyperSectionTitle(stringResource(R.string.section_personalize))
             HyperCard {
-                HyperChoiceRow(
+                HyperDropdownRow(
                     title = stringResource(R.string.row_language),
                     summary = stringResource(R.string.row_language_summary),
-                    selectedText = Lang.names(context).getOrElse(Lang.currentIndex(context)) { "" },
-                    onClick = {
-                        chooser = ChoiceRequest(
-                            title = context.getString(R.string.row_language),
-                            labels = Lang.names(context).toList(),
-                            summaries = Lang.summaries(context).toList(),
-                            selected = Lang.currentIndex(context),
-                            onPick = { picked ->
-                                if (picked != Lang.currentIndex(context)) {
-                                    Lang.select(context, picked)
-                                }
-                            },
-                        )
+                    options = Lang.names(context).toList(),
+                    selectedIndex = Lang.currentIndex(context),
+                    onSelect = { picked ->
+                        if (picked != Lang.currentIndex(context)) {
+                            Lang.select(context, picked)
+                        }
                     },
                 )
             }

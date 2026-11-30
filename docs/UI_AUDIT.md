@@ -293,7 +293,7 @@ Java 侧删除后，把 `hyperColors()` 内部换成常量即可，其余代码�
 | 3 | **关于页 hero 玻璃透色** | 图标与字标是固定色；原版用 `GlassNode`（RenderNode + RenderEffect）逐帧录背景做模糊调色，颜色随渐变流动 | 把 wash 的当前取色传给 hero，用 `Brush` / `graphicsLayer` 重新着色 |
 | 4 | **关于页背景 AGSL** | 走的是 `MiuixBg.drawFallback()` 的 4 层径向渐变；原版 API 33+ 用 `RuntimeShader`（噪声 + 去饱和） | 移植 AGSL 到 `RuntimeShader`，或接受 fallback 观感（色点/色组/周期已 1:1 照抄） |
 | 5 | **关于页隐藏调试页** | logo 连点 5 次的入口未接 | 端口 `showDebugPage()`（调试开关 / 运行状态 / 最近手势 / 快速操作） |
-| 6 | **概览页右上角重启按钮** | 新入口未显示（`onRestart` 传 null） | 依赖第 1 项 |
+| 6 | ~~**概览页右上角重启按钮**~~ | ✅ **已补齐**（与设置页共用 `RestartAction.kt`） | — |
 | 7 | **`HyperPreviewActivity` / `GlassPreviewActivity`** | 迁移期专用的对照页 | 阶段 4 删除 |
 | 8 | **旧入口 `MainActivity` 全套** | 仍可运行、功能完整 | 阶段 4：补齐 1-2 项后，把 manifest 的 LAUNCHER 切到新入口，删除旧入口与其 View/桥接层 |
 

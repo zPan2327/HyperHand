@@ -23,6 +23,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,6 +150,9 @@ private fun HyperHandApp(
     // 只有手指拖动时才让指示器跟手；点底栏 / 代码切页交给底栏自己的弹簧
     // （否则 280ms 的整段滚动会让指示器「飞一帧、卡三帧、再跳一下」）。
     val dragged by pagerState.interactionSource.collectIsDraggedAsState()
+    // 概览页右上角的重启按钮（与设置页共用同一套 RootShell 流程）。
+    var confirmRestart by remember { mutableStateOf(false) }
+    var restartStatus by remember { mutableStateOf("") }
 
     // 顶部只认状态栏（小米 14 上 mandatorySystemGestures.top 是 170px ≠ 状态栏 134px，
     // 取并集会让内容整体下移 12dp）；底部取 systemBars 与 systemGestures 的较大值
@@ -172,6 +178,7 @@ private fun HyperHandApp(
                     onOpenSettings = {
                         scope.launch { pagerState.animateScrollToPage(1) }
                     },
+                    onRestart = { confirmRestart = true },
                 )
 
                 1 -> SettingsScreen(
@@ -210,6 +217,18 @@ private fun HyperHandApp(
                 .padding(horizontal = 20.dp),
             accent = colors.primary,
             isDark = colors.night,
+        )
+    }
+
+    if (confirmRestart) {
+        RestartConfirmDialog(
+            onDismiss = { confirmRestart = false },
+            onConfirm = {
+                confirmRestart = false
+                scope.launch {
+                    performScopeRestart(context) { restartStatus = it }
+                }
+            },
         )
     }
 }

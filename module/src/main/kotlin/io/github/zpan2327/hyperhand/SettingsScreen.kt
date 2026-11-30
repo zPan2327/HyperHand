@@ -443,52 +443,15 @@ fun SettingsScreen(
     }
 
     if (confirmRestart) {
-        ConfirmDialog(
-            title = stringResource(R.string.main_041),
-            body = stringResource(R.string.main_042),
-            confirmText = stringResource(R.string.main_043),
+        RestartConfirmDialog(
             onDismiss = { confirmRestart = false },
             onConfirm = {
                 confirmRestart = false
                 restarting = true
-                status = context.getString(R.string.main_061)
                 scope.launch {
-                    // 必须后台：首次 su 会弹授权框，最多等 10s。
-                    val hasRoot = withContext(Dispatchers.IO) { RootShell.hasRoot() }
-                    if (!hasRoot) {
-                        // 未授权 root 直接中止：不 killall，也不退回 reload（与旧实现一致）。
-                        restarting = false
-                        status = context.getString(R.string.main_062) +
-                            context.getString(R.string.main_063)
-                        toast(context, context.getString(R.string.main_064))
-                        return@launch
-                    }
-                    val err = withContext(Dispatchers.IO) {
-                        RootShell.su(
-                            "killall com.android.systemui; killall com.miui.home; " +
-                                "sleep 1; input keyevent 3",
-                            25_000L,
-                        )
-                    }
+                    // 共享实现：hasRoot 后台判定 -> 无 root 中止 / 有 root killall -> 失败发 reload
+                    performScopeRestart(context) { status = it }
                     restarting = false
-                    if (err == null) {
-                        status = context.getString(R.string.main_065) +
-                            context.getString(R.string.main_066)
-                        toast(context, context.getString(R.string.main_067))
-                    } else {
-                        // 已确认有 root、命令本身失败：让系统界面自行重启兜底。
-                        runCatching {
-                            context.sendBroadcast(
-                                Intent(HyperHand.ACTION_SET).apply {
-                                    setPackage("com.android.systemui")
-                                    putExtra(Cfg.K_ACTION, "reload")
-                                },
-                            )
-                        }
-                        status = context.getString(R.string.main_068) + err +
-                            context.getString(R.string.main_069)
-                        toast(context, context.getString(R.string.main_070))
-                    }
                 }
             },
         )

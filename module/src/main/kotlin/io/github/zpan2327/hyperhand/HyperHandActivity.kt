@@ -75,6 +75,7 @@ class HyperHandActivity : ComponentActivity() {
         enableEdgeToEdge()
         actionBar?.hide()
         val overviewVm = ViewModelProvider(this)[OverviewViewModel::class.java]
+        val settingsVm = ViewModelProvider(this)[SettingsViewModel::class.java]
 
         pushState(overviewVm)
         // 开关在别处被改动时要跟上。盯 Settings.Global 的**真实写入**而不是保存广播：
@@ -90,7 +91,25 @@ class HyperHandActivity : ComponentActivity() {
 
         setContent {
             HyperTheme {
-                HyperHandApp(overviewVm)
+                HyperHandApp(
+                    overviewVm = overviewVm,
+                    settingsVm = settingsVm,
+                    startPage = intent?.getIntExtra("page", 0) ?: 0,
+                    onOpenKeyMapping = {
+                        startActivity(
+                            android.content.Intent(this, io.github.zpan2327.hyperhand.smartkey.SmartKeyActivity::class.java),
+                        )
+                    },
+                    onRestart = {
+                        // 重启作用域的完整流程（三作用域对话框 + root/非 root 兜底 + 超时）
+                        // 还留在旧 MainActivity，尚未迁过来；这里先如实提示，不做假动作。
+                        android.widget.Toast.makeText(
+                            this,
+                            "重启作用域：请先在旧入口 MainActivity 操作（新入口待迁移）",
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    },
+                )
             }
         }
     }
@@ -119,13 +138,20 @@ class HyperHandActivity : ComponentActivity() {
 }
 
 @Composable
-private fun HyperHandApp(vm: OverviewViewModel) {
+private fun HyperHandApp(
+    overviewVm: OverviewViewModel,
+    settingsVm: SettingsViewModel,
+    onOpenKeyMapping: () -> Unit,
+    onRestart: () -> Unit,
+    startPage: Int = 0,
+) {
     val colors = hyperColors
     val density = LocalDensity.current
     val backdrop = rememberLayerBackdrop()
-    val pagerState = rememberPagerState(pageCount = { 3 })
+    val pagerState = rememberPagerState(initialPage = startPage.coerceIn(0, 2), pageCount = { 3 })
     val scope = rememberCoroutineScope()
-    val overview by vm.state.collectAsState()
+    val overview by overviewVm.state.collectAsState()
+    val settings by settingsVm.values.collectAsState()
     // 只有手指拖动时才让指示器跟手；点底栏 / 代码切页交给底栏自己的弹簧
     // （否则 280ms 的整段滚动会让指示器「飞一帧、卡三帧、再跳一下」）。
     val dragged by pagerState.interactionSource.collectIsDraggedAsState()
@@ -156,10 +182,13 @@ private fun HyperHandApp(vm: OverviewViewModel) {
                     },
                 )
 
-                1 -> PlaceholderPage(
-                    title = stringResource(R.string.main_002),
+                1 -> SettingsScreen(
+                    values = settings,
+                    vm = settingsVm,
                     statusInsetPx = statusPx,
-                    note = "设置页尚未迁移：请先用旧入口（MainActivity）查看。",
+                    bottomInsetPx = bottomPx,
+                    onOpenKeyMapping = onOpenKeyMapping,
+                    onRestart = onRestart,
                 )
 
                 else -> PlaceholderPage(

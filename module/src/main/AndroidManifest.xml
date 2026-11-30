@@ -37,8 +37,9 @@
         android:hasCode="true"
         android:theme="@android:style/Theme.DeviceDefault.DayNight">
 
+        <!-- 启动入口：全 Compose（三页 + HorizontalPager + 液态玻璃底栏）。 -->
         <activity
-            android:name=".MainActivity"
+            android:name=".HyperHandActivity"
             android:exported="true"
             android:label="@string/app_name">
             <intent-filter>
@@ -47,17 +48,16 @@
             </intent-filter>
         </activity>
 
+        <!-- 旧入口（全原生 View）：不再出现在桌面，保留一个版本用于回滚与并排对比。
+             adb shell am start -n io.github.zpan2327.hyperhand/.MainActivity -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="HyperHand (旧版 View)" />
+
         <!-- 迁移期专用的 Compose 样式对照页（不是产品界面，迁移完成后删除）：
              把 Ui.java 的手绘控件集中渲染一屏，与现有设置页并排截图比对。
              adb shell am start -n io.github.zpan2327.hyperhand/.HyperPreviewActivity -->
-        <!-- 全 Compose 的新入口（迁移期与 MainActivity 并存）：
-             三页 Compose + HorizontalPager + LayerBackdrop 玻璃底栏。
-             adb shell am start -n io.github.zpan2327.hyperhand/.HyperHandActivity -->
-        <activity
-            android:name=".HyperHandActivity"
-            android:exported="true"
-            android:label="HyperHand (Compose)" />
-
         <activity
             android:name=".HyperPreviewActivity"
             android:exported="true"

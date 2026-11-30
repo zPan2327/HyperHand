@@ -1,7 +1,5 @@
 package io.github.zpan2327.hyperhand
 
-import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -458,62 +456,6 @@ fun SettingsScreen(
     }
 }
 
-/** 破坏性操作确认框（对应旧 `Ui.confirmDialog` 的 MiuixDialog）。 */
-@Composable
-private fun ConfirmDialog(
-    title: String,
-    body: String,
-    confirmText: String,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    val colors = hyperColors
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 420.dp)
-                .background(colors.card, SquircleShape(32.dp))
-                .padding(24.dp),
-        ) {
-            HyperTextLabel(
-                text = title,
-                color = colors.title,
-                size = HyperText.hero,
-                weight = HyperWeight.medium,
-                lineHeight = 26.sp,
-            )
-            HyperTextLabel(
-                text = body,
-                color = colors.summary,
-                size = HyperText.sum,
-                lineHeight = 19.sp,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HyperSecondaryButton(
-                    text = stringResource(android.R.string.cancel),
-                    modifier = Modifier.weight(1f),
-                    onClick = onDismiss,
-                )
-                HyperPrimaryButton(
-                    text = confirmText,
-                    modifier = Modifier.weight(1f),
-                    onClick = onConfirm,
-                )
-            }
-        }
-    }
-}
-
-private fun toast(context: android.content.Context, message: String) {
-    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-}
 
 // ---------------------------------------------------------------- 数值行
 

@@ -9,7 +9,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +21,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -147,9 +147,19 @@ private fun HyperHandApp(
     val scope = rememberCoroutineScope()
     val overview by overviewVm.state.collectAsState()
     val settings by settingsVm.values.collectAsState()
-    // 只有手指拖动时才让指示器跟手；点底栏 / 代码切页交给底栏自己的弹簧
-    // （否则 280ms 的整段滚动会让指示器「飞一帧、卡三帧、再跳一下」）。
-    val dragged by pagerState.interactionSource.collectIsDraggedAsState()
+    // 指示器的跟手位置。
+    //
+    // **不能用 `collectIsDraggedAsState()`**：真机实测（`input motionevent` 分段按住截图）
+    // 拖动整页时 `pagerState.interactionSource` 并不产生 DragInteraction，`dragged`
+    // 恒为 false → `position` 恒为 null → 指示器整段拖动都钉在原 tab、松手后才跳到目标。
+    // 用户看到的就是「底栏位置漂移 / 不跟手」。
+    //
+    // `isScrollInProgress` 在手指拖动与 fling/吸附期间都为 true，正是需要的区间：
+    // 滚动期间指示器跟随 `currentPage + offsetFraction`，停下后回到 null 走自己的弹簧。
+    val scrollInProgress = pagerState.isScrollInProgress
+    val pagePosition by remember {
+        derivedStateOf { pagerState.currentPage + pagerState.currentPageOffsetFraction }
+    }
     // 概览页右上角的重启按钮（与设置页共用同一套 RootShell 流程）。
     var confirmRestart by remember { mutableStateOf(false) }
     var restartStatus by remember { mutableStateOf("") }
@@ -206,11 +216,10 @@ private fun HyperHandApp(
             selectedIndex = pagerState.currentPage,
             onItemClick = { scope.launch { pagerState.animateScrollToPage(it) } },
             backdrop = backdrop,
-            position = if (dragged) {
-                pagerState.currentPage + pagerState.currentPageOffsetFraction
-            } else {
-                null
-            },
+            position = if (scrollInProgress) pagePosition else null,
+            // 显式给出底部让位，避免组件内部在「insets 还没到」时走 36dp 兜底、
+            // 之后又换成 8dp + inset 造成的整条底栏位移。
+            bottomPadding = maxOf(with(density) { bottomPx.toDp() }, 28.dp) + 8.dp,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()

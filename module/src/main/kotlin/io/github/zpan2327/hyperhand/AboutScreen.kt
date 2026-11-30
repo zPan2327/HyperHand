@@ -43,6 +43,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
@@ -151,6 +154,8 @@ fun AboutScreen(
     // 组合期取一次：onClick 是普通 lambda，里面不能调 @Composable。
     val usageUrl = usageUrl()
 
+    val behavior = MiuixScrollBehavior(rememberTopAppBarState())
+
     Box(Modifier.fillMaxSize().background(colors.bg)) {
         // ① 流动渐变（随滚动一起淡出，淡完露出下面的页面底色 —— 底栏采样要有颜色）。
         MiuixWashBackground(
@@ -162,11 +167,23 @@ fun AboutScreen(
                 .graphicsLayer { alpha = (1f - progress * 1.15f).coerceIn(0f, 1f) },
         )
 
-        // ② 滚动内容
+        // ② 滚动内容（MIUIX Scaffold：顶栏透明、大标题就是 hero 本身）
+        HyperScaffold(
+            title = stringResource(R.string.main_003),
+            collapse = collapse,
+            // 关于页自带整屏渐变：条体滚到底才化底色（旧 TopBar 的 plain 语义）。
+            plain = true,
+            containerColor = Color.Transparent,
+            scrollBehavior = behavior,
+        ) { inner ->
         HyperPage(
             scrollState = scroll,
             background = Color.Transparent,
-            contentPadding = PaddingValues(bottom = bottomPad),
+            modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
+            contentPadding = PaddingValues(
+                top = inner.calculateTopPadding(),
+                bottom = inner.calculateBottomPadding() + 106.dp,
+            ),
         ) {
             Spacer(Modifier.height(heroBudget))
 
@@ -252,6 +269,7 @@ fun AboutScreen(
             // 尾部补白：让可滚动距离至少等于 hero 预算，否则滚到底背景也淡不干净。
             Spacer(Modifier.height(200.dp))
         }
+        }
 
         // ③ 固定 hero（盖在内容上，随滚动整体淡出）
         Column(
@@ -326,16 +344,6 @@ fun AboutScreen(
             )
         }
 
-        CollapsingTopBar(
-            title = stringResource(R.string.main_003),
-            subtitle = "",
-            collapse = collapse,
-            statusInsetPx = statusInsetPx,
-            // 关于页自带整屏渐变：顶栏不吃 8% 的快速斜坡，滚到底才化底色，
-            // 否则那条实色会把渐变切出一条硬边（旧 TopBar 的 plain 语义）。
-            showLarge = false,
-            plain = true,
-        )
     }
 }
 

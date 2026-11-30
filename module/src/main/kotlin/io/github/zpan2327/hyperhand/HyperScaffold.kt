@@ -1,0 +1,182 @@
+package io.github.zpan2327.hyperhand
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+
+/**
+ * 页面骨架 —— **MIUIX 的 [Scaffold] + [SmallTopAppBar]**，每页各一套。
+ *
+ * 这是 SonyPods（`ui/pages/AboutPage.kt`）的写法，也是 miuix example 的写法：
+ *
+ * ```kotlin
+ * Scaffold(topBar = {
+ *     SmallTopAppBar(
+ *         title = ..., scrollBehavior = behavior,
+ *         color = if (collapsed) surface else Color.Transparent,
+ *         titleColor = onSurface.copy(alpha = ((progress - 0.35f) / 0.65f).coerceIn(0f, 1f)),
+ *     )
+ * }) { innerPadding -> ... }
+ * ```
+ *
+ * 和自绘顶栏相比，这里把三件事交回给库：
+ * - 状态栏 inset、条体高度、标题基线（`TopAppBarDefaults`）；
+ * - 折叠联动（`scrollBehavior.nestedScrollConnection`，由页面把手势接上）；
+ * - 标题淡入的区间（`(t - 0.35) / 0.65`，与 miuix example 逐值一致）。
+ *
+ * 大标题不走 `TopAppBar(largeTitle = …)`：那支组件在折叠时会改变自身高度，
+ * `Scaffold` 的 `innerPadding` 随之变化，内容会在滚动中被二次顶动。SonyPods 与
+ * miuix example 都是「**固定的 SmallTopAppBar + 内容里的大标题**」，这里照做。
+ *
+ * @param collapse 0 = 展开（条体全透明、标题不可见），1 = 完全折叠（条体实色、标题实色）
+ */
+@Composable
+fun HyperScaffold(
+    title: String,
+    collapse: Float,
+    modifier: Modifier = Modifier,
+    actionIcon: Int = -1,
+    onAction: (() -> Unit)? = null,
+    plain: Boolean = false,
+    containerColor: Color? = null,
+    scrollBehavior: ScrollBehavior = MiuixScrollBehavior(rememberTopAppBarState()),
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    val colors = hyperColors
+    val t = collapse.coerceIn(0f, 1f)
+    // 条体：透明 → bg×0.90（与 TopBar.java 的 `pal.bg × 0.90` 同一个值）。
+    // plain = 关于页：整屏渐变自带颜色，条体要等滚到底才化开，否则会切出一条硬边。
+    val solid = if (plain) {
+        ((t - 0.86f) / 0.14f).coerceIn(0f, 1f)
+    } else {
+        (t / 0.12f).coerceIn(0f, 1f)
+    }
+    val barAlpha = if (plain) solid else solid * 0.90f
+    val titleAlpha = ((t - 0.35f) / 0.65f).coerceIn(0f, 1f)
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        // 关于页的整屏渐变画在 Scaffold 外面，所以它的容器必须透明，否则会盖住背景。
+        containerColor = containerColor ?: colors.bg,
+        topBar = {
+            SmallTopAppBar(
+                title = title,
+                scrollBehavior = scrollBehavior,
+                color = colors.bg.copy(alpha = barAlpha),
+                titleColor = colors.title.copy(alpha = titleAlpha),
+                actions = if (actionIcon >= 0 && onAction != null) {
+                    {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .size(40.dp)
+                                .hyperPressable(onClick = onAction, light = false),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            HyperIcon(kind = actionIcon, size = 22.dp, tint = colors.title)
+                        }
+                    }
+                } else {
+                    // actions 是非空类型：没有动作时给空 lambda，别传 null。
+                    {}
+                },
+            )
+        },
+        content = content,
+    )
+}
+
+/**
+ * 展开态的大标题（钉在条体下方，随 [collapse] 上移淡出）。
+ *
+ * 保留自绘的原因：miuix 的 `SmallTopAppBar` 只提供 20sp 居中标题，没有「32sp 左对齐
+ * 大标题 + 副标题」这一档。SonyPods 的做法也是把大标题放在内容里（它的 hero），
+ * 这里同样处理 —— 它不是顶栏，是页面内容的一部分。
+ *
+ * @param topPadding 顶栏底边的位置（`innerPadding.calculateTopPadding()`）
+ */
+@Composable
+fun HyperLargeTitle(
+    title: String,
+    subtitle: String,
+    collapse: Float,
+    topPadding: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val colors = hyperColors
+    val t = collapse.coerceIn(0f, 1f)
+    if (title.isEmpty() || t >= 0.99f) return
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = topPadding)
+            // 折叠时上移 35% 的高度：与旧 TopBar 的位移量一致，看起来像被条体吸走。
+            .offset(y = -(t * HyperDimens.headerBlock.value * 0.35f).dp)
+            .padding(start = HyperDimens.titlePad)
+            .graphicsLayer { alpha = 1f - t },
+    ) {
+        HyperTextLabel(
+            text = title,
+            color = colors.title,
+            size = HyperText.display,
+            weight = HyperWeight.regular,
+            lineHeight = 40.sp,
+        )
+        if (subtitle.isNotEmpty()) {
+            HyperTextLabel(
+                text = subtitle,
+                color = colors.summary,
+                size = HyperText.sum,
+                lineHeight = 19.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
+}
+
+/** 页面级「一行说明都没有」的占位页 —— 迁移期用，提示该页尚未迁到 Compose。 */
+@Composable
+fun PlaceholderPage(
+    title: String,
+    statusInsetPx: Int,
+    note: String,
+) {
+    val colors = hyperColors
+    Box(Modifier.fillMaxWidth().height(240.dp)) {
+        Column(Modifier.padding(start = HyperDimens.titlePad, top = 24.dp)) {
+            HyperTextLabel(
+                text = title,
+                color = colors.title,
+                size = HyperText.display,
+                lineHeight = 40.sp,
+            )
+            HyperTextLabel(
+                text = note,
+                color = colors.summary,
+                size = HyperText.sum,
+                lineHeight = 19.sp,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+    }
+}

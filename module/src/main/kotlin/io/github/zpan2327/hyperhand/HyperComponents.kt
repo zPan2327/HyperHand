@@ -355,7 +355,16 @@ fun HyperSwitchRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    HyperRowShell(modifier = modifier) {
+    HyperRowShell(
+        modifier = modifier.hyperPressable(
+            // 整行可点：miuix 的 `SwitchPreference` 就是整行切换。
+            // 之前只有 49×28dp 的开关本身能点，实测在真机上「点行没反应」——
+            // 开关自己的 pointerInput 会消费事件，所以两者不会重复触发。
+            onClick = { onCheckedChange(!checked) },
+            enabled = enabled,
+            pressScale = null,
+        ),
+    ) {
         HyperTwoLine(title, summary, Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
         HyperSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)

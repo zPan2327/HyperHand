@@ -23,12 +23,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -68,26 +72,36 @@ fun OverviewPage(
         derivedStateOf { (scroll.value / headerPx).coerceIn(0f, 1f) }
     }
 
-    val topPad = with(density) { statusInsetPx.toDp() } + HyperDimens.barH + HyperDimens.headerBlock
-    val bottomPad = with(density) { bottomInsetPx.toDp() } + 106.dp
+    // MIUIX 的折叠行为：页面把手势接到顶栏的 nestedScrollConnection 上。
+    val behavior = MiuixScrollBehavior(rememberTopAppBarState())
 
-    Box(Modifier.fillMaxSize()) {
-        OverviewContent(
-            state = state,
-            scrollState = scroll,
-            contentPadding = PaddingValues(top = topPad, bottom = bottomPad),
-            onOpenSettings = onOpenSettings,
-        )
-        CollapsingTopBar(
-            title = stringResource(R.string.main_001),
-            subtitle = "",
-            collapse = collapse,
-            statusInsetPx = statusInsetPx,
-            showLarge = true,
-            plain = false,
-            actionIcon = if (onRestart != null) Icons.RESTART else -1,
-            onAction = onRestart,
-        )
+    HyperScaffold(
+        title = stringResource(R.string.main_001),
+        collapse = collapse,
+        actionIcon = if (onRestart != null) Icons.RESTART else -1,
+        onAction = onRestart,
+        scrollBehavior = behavior,
+    ) { inner ->
+        Box(Modifier.fillMaxSize()) {
+            OverviewContent(
+                state = state,
+                scrollState = scroll,
+                scrollBehavior = behavior,
+                contentPadding = PaddingValues(
+                    // 大标题现在是内容的一部分（见 HyperLargeTitle 的注释），
+                    // 所以顶部预留 = 顶栏高度 + 大标题块高度。
+                    top = inner.calculateTopPadding() + HyperDimens.headerBlock,
+                    bottom = inner.calculateBottomPadding() + 106.dp,
+                ),
+                onOpenSettings = onOpenSettings,
+            )
+            HyperLargeTitle(
+                title = stringResource(R.string.main_001),
+                subtitle = "",
+                collapse = collapse,
+                topPadding = inner.calculateTopPadding(),
+            )
+        }
     }
 }
 
@@ -95,6 +109,7 @@ fun OverviewPage(
 private fun OverviewContent(
     state: OverviewUiState,
     scrollState: ScrollState,
+    scrollBehavior: ScrollBehavior,
     contentPadding: PaddingValues,
     onOpenSettings: () -> Unit,
 ) {
@@ -102,6 +117,7 @@ private fun OverviewContent(
 
     HyperPage(
         scrollState = scrollState,
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentPadding = contentPadding,
     ) {
         StatusGrid(state = state, colors = colors, onOpenSettings = onOpenSettings)
@@ -239,17 +255,31 @@ private fun HeroCard(
 ) {
     val look = heroLook(status, colors)
 
-    // 图标必须画在 Card **外面**：原设计是「96dp、向右下各溢出 22 / 24dp、压在卡片角上」
-    // （旧 StatusCardHost 的注释写得明确：rightMargin=-22dp、bottomMargin=-24dp）。
-    // miuix 的 Card 会把内容裁在自己的圆角边界内，放进去就会像实测那样被切成直角。
-    // 代价：按压缩放（Tilt）时图标不跟着倾斜；它是半透明装饰，实际观感差异可忽略。
-    Box(modifier) {
-        Card(
-            modifier = Modifier.fillMaxSize(),
-            colors = CardDefaults.defaultColors(color = look.bg),
-            pressFeedbackType = PressFeedbackType.Tilt,
-            showIndication = true,
-        ) {
+    // 结构与 SonyPods 的 StatusCard 完全一致（`HomePage.kt`）：
+    //
+    //     Card { Box(fillMaxSize) {
+    //         Box(fillMaxSize().offset(x, y), contentAlignment = BottomEnd) { Icon(96.dp) }
+    //         Column { 标题 / 摘要 }
+    //     } }
+    //
+    // 内层 Box **偏移后仍留在 Card 里**：图标按 22 / 24dp 向右下探出，被 Card 的圆角
+    // 边界裁掉 —— 这就是参考实现的样子（图标是卡片的装饰，不是压在页面上的贴纸）。
+    // 之前放到 Card 外面，图标会溢出到相邻卡片和页面底色上，且按压缩放时不跟着倾斜。
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.defaultColors(color = look.bg),
+        pressFeedbackType = PressFeedbackType.Tilt,
+        showIndication = true,
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .offset(x = 22.dp, y = 24.dp),
+                contentAlignment = Alignment.BottomEnd,
+            ) {
+                HyperIcon(kind = Icons.HAND, size = 96.dp, tint = look.icon)
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -273,14 +303,6 @@ private fun HeroCard(
                 )
             }
         }
-        HyperIcon(
-            kind = Icons.HAND,
-            size = 96.dp,
-            tint = look.icon,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 22.dp, y = 24.dp),
-        )
     }
 }
 

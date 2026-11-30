@@ -299,3 +299,34 @@ Java 侧删除后，把 `hyperColors()` 内部换成常量即可，其余代码�
 
 **当前可用状态**：新入口三页（概览 / 设置 / 关于）已全部 Compose 化，玻璃底栏真实采样，
 横滑与折叠标题栏正常；旧入口保留完整功能作为兜底。两者签名一致，可共存安装。
+
+---
+
+## 11. 真机排查记录（2026-11-30）
+
+用 `adb shell input` + `uiautomator dump` + `screenrecord` 抽帧在 Xiaomi 14 / HyperOS 3 上自查，结论如下。
+
+### 11.1 底栏指示器不跟手（根因）
+
+`pagerState.interactionSource.collectIsDraggedAsState()` 在 Pager 拖动时**恒为 false**
+（`input motionevent` 分段按住截图：手指从 950 拖到 350，指示器整段钉在「概览」，
+松手后才跳到目标）。因此 `position` 恒为 null，底栏永远走自己的弹簧。
+
+改为 `pagerState.isScrollInProgress` + `currentPage + currentPageOffsetFraction` 后，
+拖动过程中指示器连续跟随（同一组截图复测通过）。
+
+### 11.2 设置页「有时点不动」（根因）
+
+`HyperSwitch` 的可点区域 = **49×28dp 的开关本身**，行标题/摘要/空白区都不响应。
+真机上手指落在行体上是常态，表现就是「点了没反应」。
+（`uiautomator` 里这些行的 clickable 节点只有 147×84px 的开关，实测点击行标题后
+`oh_tuner_blur_bg` 由 0 变 1，点击开关只切换一次 —— 说明事件没有被重复消费。）
+
+现在 `HyperSwitchRow` 整行可点（与 miuix `SwitchPreference` 一致），开关自身仍保留
+按压动画；两者不会重复触发（`detectTapGestures` 会消费 down）。
+
+### 11.3 底栏底部让位
+
+`IosLiquidGlassNavigationBar` 内部有 `if (navBottom != 0.dp) 8.dp + navBottom else 36.dp`
+这条分支：insets 尚未到达时取 36dp，到达后换成 8dp + inset，条体位置会跳一次。
+宿主改为显式传 `bottomPadding = max(bottomInset, 28dp) + 8dp`，消除该分支。

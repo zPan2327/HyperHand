@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -39,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.github.zpan2327.hyperhand.glass.dialogs.LocalNumberPicker
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import io.github.zpan2327.hyperhand.smartkey.data.RuleRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -96,8 +99,8 @@ fun SettingsScreen(
             (scroll.value / headerPx).coerceIn(0f, 1f)
         }
     }
-    val topPad = with(density) { statusInsetPx.toDp() } + HyperDimens.barH + HyperDimens.headerBlock
-    val bottomPad = with(density) { bottomInsetPx.toDp() } + 106.dp
+    // MIUIX 的折叠行为：页面把手势接到顶栏的 nestedScrollConnection 上。
+    val behavior = MiuixScrollBehavior(rememberTopAppBarState())
 
     // 高级参数展开态：旧版是 static，跨 Activity 重建保留；rememberSaveable 等价。
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
@@ -113,10 +116,19 @@ fun SettingsScreen(
 
     var chooser by remember { mutableStateOf<ChoiceRequest?>(null) }
 
-    Box(Modifier.fillMaxSize()) {
+    HyperScaffold(
+        title = stringResource(R.string.main_002),
+        collapse = collapse,
+        scrollBehavior = behavior,
+    ) { inner ->
+        Box(Modifier.fillMaxSize()) {
         HyperPage(
             scrollState = scroll,
-            contentPadding = PaddingValues(top = topPad, bottom = bottomPad),
+            modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
+            contentPadding = PaddingValues(
+                top = inner.calculateTopPadding() + HyperDimens.headerBlock,
+                bottom = inner.calculateBottomPadding() + 106.dp,
+            ),
         ) {
             // ================================================== 1. 按键映射
             HyperSectionTitle(stringResource(R.string.set_001))
@@ -409,14 +421,13 @@ fun SettingsScreen(
             )
         }
 
-        CollapsingTopBar(
+        HyperLargeTitle(
             title = stringResource(R.string.main_002),
             subtitle = stringResource(R.string.main_004),
             collapse = collapse,
-            statusInsetPx = statusInsetPx,
-            showLarge = true,
-            plain = false,
+            topPadding = inner.calculateTopPadding(),
         )
+        }
     }
 
     chooser?.let { req ->

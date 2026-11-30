@@ -19,6 +19,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -31,6 +37,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -76,6 +84,27 @@ fun AboutScreen(
     val density = LocalDensity.current
     val scroll = rememberScrollState()
 
+    // 背景动画的时间源：只在 draw 阶段读，不触发重组（每帧写 state 的是同一个值）。
+    val washTime = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = withFrameMillis { it }
+        while (true) {
+            withFrameMillis { washTime.floatValue = (it - start) / 1000f }
+        }
+    }
+
+    // hero 的取色：每 120ms 从背景算法取一次「它背后那块」的颜色。
+    // 背景 5 秒一循环，120ms 一步已经足够平滑，而重组只涉及 hero 的三个元素。
+    var heroTint by remember { mutableStateOf(washTintAt(0.5f, 0.16f, 0f, colors.night)) }
+    LaunchedEffect(colors.night) {
+        while (true) {
+            heroTint = washTintAt(0.5f, 0.16f, washTime.floatValue, colors.night)
+            delay(120)
+        }
+    }
+    // 背景本身是浅色，直接把浅色当文字会看不清 —— 往标题色压 45%，保留色相但保证对比度。
+    val heroInk = lerp(heroTint, colors.title, 0.35f)
+
     val statusInset = with(density) { statusInsetPx.toDp() }
     // 顶距照抄旧 applyHeroTop()：padding(top = statusInset + 144dp)。
     // 144 = 状态栏 52 + HERO_EXTRA_TOP 40 + 留白 52（SonyPods 的式子），
@@ -104,6 +133,7 @@ fun AboutScreen(
     Box(Modifier.fillMaxSize().background(colors.bg)) {
         // ① 流动渐变（随滚动一起淡出，淡完露出下面的页面底色 —— 底栏采样要有颜色）。
         MiuixWashBackground(
+            time = { washTime.floatValue },
             night = colors.night,
             modifier = Modifier
                 .fillMaxSize()
@@ -209,10 +239,10 @@ fun AboutScreen(
                 .graphicsLayer { alpha = (1f - progress * 1.6f).coerceIn(0f, 1f) },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            AppIconImage(88.dp)
+            AppIconImage(88.dp, tint = heroInk)
             HyperTextLabel(
                 text = "HyperHand",
-                color = colors.title,
+                color = heroInk,
                 size = 40.sp,
                 weight = HyperWeight.extraBold,
                 lineHeight = 48.sp,
@@ -280,52 +310,135 @@ private fun versionLabel(context: android.content.Context): String = try {
  * 色值全部来自 `MiuixBg` 的 `LIGHT_C*` / `DARK_C*`（每个含 4 个 RGBA），未做改动。
  */
 @Composable
-private fun MiuixWashBackground(night: Boolean, modifier: Modifier = Modifier) {
+private fun MiuixWashBackground(
+    time: () -> Float,
+    night: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val groups = if (night) DARK_GROUPS else LIGHT_GROUPS
     val period = if (night) 8f else 5f
     val pointOffset = if (night) 0.4f else 0.2f
+    val saturate = if (night) 0.17f else 0.2f
+    val light = if (night) 0f else 0.1f
 
-    var time by remember { mutableStateOf(0f) }
-    // 逐帧推进：与旧实现一样由背景动画驱动，不节流（120Hz 下就是 120fps）。
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        val start = withFrameMillis { it }
-        while (true) {
-            withFrameMillis { now ->
-                time = (now - start) / 1000f
-            }
-        }
-    }
+    val paint = remember { android.graphics.Paint() }
+    // OS3 的 AGSL：噪声去饱和 + 4 点径向混合 + 抖动。API 33+ 才有 RuntimeShader（minSdk 33）。
+    val shader = remember(night) { runCatching { android.graphics.RuntimeShader(OS3_FRAG) }.getOrNull() }
 
     Canvas(modifier) {
-        val stage = (time / period) % 4f
+        // 在 draw 阶段读时间：只在绘制期订阅，不触发重组。
+        val t = time()
+        val stage = (t / period) % 4f
         val base = stage.toInt()
         val frac = stage - base
-        val from = groups[base % 4]
-        val to = groups[(base + 1) % 4]
-        val radius = max(size.width, size.height)
+        val from = cycle(groups, base)
+        val to = cycle(groups, base + 1)
 
+        val pts = FloatArray(8)
+        val cols = FloatArray(16)
         for (i in 0 until 4) {
             val sx = POINTS[i * 2]
             val sy = POINTS[i * 2 + 1]
-            val ax = sx + sin(time + sy) * pointOffset
-            val ay = sy + cos(time + ax) * pointOffset
+            val ax = sx + sin(t + sy) * pointOffset
+            val ay = sy + cos(t + ax) * pointOffset
+            pts[i * 2] = ax
+            pts[i * 2 + 1] = ay
+            for (c in 0 until 4) {
+                cols[i * 4 + c] = from[i * 4 + c] + (to[i * 4 + c] - from[i * 4 + c]) * frac
+            }
+        }
 
-            val r = from[i * 4] + (to[i * 4] - from[i * 4]) * frac
-            val g = from[i * 4 + 1] + (to[i * 4 + 1] - from[i * 4 + 1]) * frac
-            val b = from[i * 4 + 2] + (to[i * 4 + 2] - from[i * 4 + 2]) * frac
-            val a = from[i * 4 + 3] + (to[i * 4 + 3] - from[i * 4 + 3]) * frac
-            val col = Color(r, g, b, a)
-
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(col, col.copy(alpha = 0f)),
-                    center = Offset(ax * size.width, ay * size.height),
-                    radius = radius,
-                ),
-            )
+        if (shader != null) {
+            shader.setFloatUniform("uResolution", size.width, size.height)
+            shader.setFloatUniform("uAnimTime", t)
+            shader.setFloatUniform("uRadius", 1f)
+            shader.setFloatUniform("uNoiseScale", 1.5f)
+            shader.setFloatUniform("uSaturateOffset", saturate)
+            shader.setFloatUniform("uLightOffset", light)
+            for (i in 0 until 4) {
+                shader.setFloatUniform("uP$i", pts[i * 2], pts[i * 2 + 1])
+                shader.setFloatUniform(
+                    "uC$i", cols[i * 4], cols[i * 4 + 1], cols[i * 4 + 2], cols[i * 4 + 3],
+                )
+            }
+            paint.shader = shader
+            drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint) }
+        } else {
+            // 兜底：与原 drawFallback() 相同的 4 层径向渐变。
+            val radius = max(size.width, size.height)
+            for (i in 0 until 4) {
+                val col = Color(
+                    cols[i * 4], cols[i * 4 + 1], cols[i * 4 + 2], cols[i * 4 + 3],
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(col, col.copy(alpha = 0f)),
+                        center = Offset(pts[i * 2] * size.width, pts[i * 2 + 1] * size.height),
+                        radius = radius,
+                    ),
+                )
+            }
         }
     }
 }
+
+/**
+ * 与 shader 同一套颜色的 CPU 近似：给 hero 取「它背后那块背景」的色调。
+ *
+ * 原版 hero 是把背景**录下来模糊**再当纹理用（`GlassNode`），所以颜色是背景的局部值。
+ * 这里退一步，用 4 点径向混合在 CPU 上算同一点的颜色 —— 色调一致、但不含噪声与模糊纹理。
+ */
+private fun washTintAt(uvX: Float, uvY: Float, time: Float, night: Boolean): Color {
+    val groups = if (night) DARK_GROUPS else LIGHT_GROUPS
+    val period = if (night) 8f else 5f
+    val pointOffset = if (night) 0.4f else 0.2f
+    val stage = (time / period) % 4f
+    val base = stage.toInt()
+    val frac = stage - base
+    val from = cycle(groups, base)
+    val to = cycle(groups, base + 1)
+
+    var r = 0f
+    var g = 0f
+    var b = 0f
+    var a = 0f
+    for (i in 0 until 4) {
+        val sx = POINTS[i * 2]
+        val sy = POINTS[i * 2 + 1]
+        val ax = sx + sin(time + sy) * pointOffset
+        val ay = sy + cos(time + ax) * pointOffset
+        val dx = uvX - ax
+        val dy = uvY - ay
+        val d = kotlin.math.sqrt(dx * dx + dy * dy)
+        val tt = (1f - d).coerceIn(0f, 1f)
+        val pct = tt * tt * (3f - 2f * tt)
+
+        val ca = from[i * 4 + 3] + (to[i * 4 + 3] - from[i * 4 + 3]) * frac
+        val cr = from[i * 4] + (to[i * 4] - from[i * 4]) * frac
+        val cg = from[i * 4 + 1] + (to[i * 4 + 1] - from[i * 4 + 1]) * frac
+        val cb = from[i * 4 + 2] + (to[i * 4 + 2] - from[i * 4 + 2]) * frac
+
+        r += (cr * ca - r) * pct
+        g += (cg * ca - g) * pct
+        b += (cb * ca - b) * pct
+        a += (ca - a) * pct
+    }
+    val inv = 1f / max(a, 0.0001f)
+    return Color(
+        (r * inv).coerceIn(0f, 1f),
+        (g * inv).coerceIn(0f, 1f),
+        (b * inv).coerceIn(0f, 1f),
+        1f,
+    )
+}
+
+/** `MiuixBg.cycle()`：4 步循环 c1 → c2 → c3 → c2（索引 1 取 c1、3 取 c3，其余 c2）。 */
+private fun cycle(groups: List<FloatArray>, index: Int): FloatArray =
+    when (((index % 4) + 4) % 4) {
+        1 -> groups[0]
+        3 -> groups[2]
+        else -> groups[1]
+    }
 
 /** 4 个色点的归一化位置（左上 / 右上 / 右下 / 左下）。 */
 private val POINTS = floatArrayOf(0.8f, 0.2f, 0.8f, 0.9f, 0.2f, 0.9f, 0.2f, 0.2f)
@@ -350,7 +463,7 @@ private val DARK_GROUPS: List<FloatArray> = listOf(
  * 这里把 Drawable 直接画进 Bitmap —— 自适应图标的图层与前景都能正确合成。
  */
 @Composable
-private fun AppIconImage(size: Dp, modifier: Modifier = Modifier) {
+private fun AppIconImage(size: Dp, modifier: Modifier = Modifier, tint: Color? = null) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val px = with(density) { size.roundToPx() }
@@ -370,7 +483,105 @@ private fun AppIconImage(size: Dp, modifier: Modifier = Modifier) {
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = null,
+            // 上色策略（两次实测后才定）：
+            //  · 默认 SRC_IN —— 所有不透明像素压成同一色，手形图案消失（变成纯色方块）；
+            //  · Multiply   —— 图案回来了，但整体压成深蓝紫，比原版暗太多；
+            //  · SrcAtop + 60% 不透明 —— 保留 40% 原色，图案与明暗都在，色调向 hero 色靠。
+            colorFilter = tint?.let {
+                ColorFilter.tint(it.copy(alpha = 0.6f), BlendMode.SrcAtop)
+            },
             modifier = modifier.size(size),
         )
     }
 }
+
+/**
+ * OS3 氛围背景的 AGSL —— 逐字取自 `MiuixBg.FRAG`（Miuix 的 `OS3_BG_FRAG`）。
+ *
+ * 与 `drawFallback()` 的 4 层径向渐变相比，这里多了两样东西：
+ * - `perlin()` 噪声驱动的**去饱和**（`hsv.y` 向 0 靠）与**提亮**（`uLightOffset`）；
+ * - 每个像素 ±5/255 的**抖动**，用来消除大面积渐变的色带。
+ *
+ * 这是「整屏背景的质感」真正的来源，fallback 只是低版本近似。
+ */
+private const val OS3_FRAG = """
+uniform float2 uResolution;
+uniform float uAnimTime;
+uniform float2 uP0;
+uniform float2 uP1;
+uniform float2 uP2;
+uniform float2 uP3;
+uniform float uRadius;
+uniform float uNoiseScale;
+uniform float uSaturateOffset;
+uniform float uLightOffset;
+uniform float4 uC0;
+uniform float4 uC1;
+uniform float4 uC2;
+uniform float4 uC3;
+
+float3 rgb2hsv(float3 c) {
+  float4 K = float4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+  float4 p = mix(float4(c.bg, K.wz), float4(c.gb, K.xy), step(c.b, c.g));
+  float4 q = mix(float4(p.xyw, c.r), float4(c.r, p.yzx), step(p.x, c.r));
+  float d = q.x - min(q.w, q.y);
+  float e = 1.0e-10;
+  return float3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+}
+
+float3 hsv2rgb(float3 c) {
+  float4 K = float4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+  float3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+  return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+}
+
+float hash21(float2 p) {
+  float3 p3 = fract(float3(p.xyx) * 0.13);
+  p3 += dot(p3, p3.yzx + 3.333);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float perlin(float2 x) {
+  float2 i = floor(x);
+  float2 f = fract(x);
+  float a = hash21(i);
+  float b = hash21(i + float2(1.0, 0.0));
+  float c = hash21(i + float2(0.0, 1.0));
+  float d = hash21(i + float2(1.0, 1.0));
+  float2 u = f * f * (3.0 - 2.0 * f);
+  return mix(a, b, u.x) + (c - a) * u.y * (1.0 - u.x) + (d - b) * u.x * u.y;
+}
+
+float gradientNoise(float2 uv) {
+  return fract(52.9829189 * fract(dot(uv, float2(0.06711056, 0.00583715))));
+}
+
+float4 addPoint(float4 col, float2 uv, float2 pt, float4 pc) {
+  float4 c = pc;
+  c.rgb *= c.a;
+  float pct = smoothstep(uRadius, 0.0, distance(uv, pt));
+  col.rgb = mix(col.rgb, c.rgb, pct);
+  col.a = mix(col.a, c.a, pct);
+  return col;
+}
+
+vec4 main(vec2 fragCoord) {
+  float2 vUv = fragCoord / uResolution;
+  vUv.y = 1.0 - vUv.y;
+  float noiseValue = perlin(vUv * uNoiseScale + float2(-uAnimTime, -uAnimTime));
+  float4 color = float4(0.0);
+  color = addPoint(color, vUv, uP0, uC0);
+  color = addPoint(color, vUv, uP1, uC1);
+  color = addPoint(color, vUv, uP2, uC2);
+  color = addPoint(color, vUv, uP3, uC3);
+  float opp = smoothstep(0.0, 1.0, noiseValue);
+  color.rgb /= max(color.a, 0.0001);
+  float3 hsv = rgb2hsv(color.rgb);
+  hsv.y = mix(hsv.y, 0.0, opp * uSaturateOffset);
+  color.rgb = hsv2rgb(hsv);
+  color.rgb += opp * uLightOffset;
+  color.a = clamp(color.a, 0.0, 1.0);
+  color += (10.0 / 255.0) * gradientNoise(fragCoord) - (5.0 / 255.0);
+  return vec4(color.rgb * color.a, color.a);
+}
+"""

@@ -290,8 +290,8 @@ Java 侧删除后，把 `hyperColors()` 内部换成常量即可，其余代码�
 |---|---|---|---|
 | 1 | ~~**重启作用域**~~ | ✅ **已补齐**（`RootShell` + 确认框 + 后台执行 + reload 兜底）；单作用域下拉（system_server 单独）仍未搬 | 剩余：`restartScopeNow()` 的三选一入口 |
 | 2 | **顶栏条体模糊** | 只有 90% 不透明底色，缺那层 18dp 高斯 | 用同一个 `layerBackdrop` 或 `Modifier.blur` 补（原版 `RenderNode` + `RenderEffect`） |
-| 3 | **关于页 hero 玻璃透色** | 图标与字标是固定色；原版用 `GlassNode`（RenderNode + RenderEffect）逐帧录背景做模糊调色，颜色随渐变流动 | 把 wash 的当前取色传给 hero，用 `Brush` / `graphicsLayer` 重新着色 |
-| 4 | **关于页背景 AGSL** | 走的是 `MiuixBg.drawFallback()` 的 4 层径向渐变；原版 API 33+ 用 `RuntimeShader`（噪声 + 去饱和） | 移植 AGSL 到 `RuntimeShader`，或接受 fallback 观感（色点/色组/周期已 1:1 照抄） |
+| 3 | ~~**关于页 hero 玻璃透色**~~ | ✅ **已做（取色版）**：每 120ms 用同一套算法在 CPU 上算 hero 背后的颜色，字标/图标跟随。**仍差的**：原版是把背景**录下来模糊**当纹理填充，这里是纯色，没有那层模糊纹理 | 若要真纹理：`rememberGraphicsLayer().record{}` + `BlendMode.DstIn` 字形蒙版 |
+| 4 | ~~**关于页背景 AGSL**~~ | ✅ **已做**：`MiuixBg.FRAG` 逐字搬进 `OS3_FRAG`，uniform 全对齐（uRadius=1 / uNoiseScale=1.5 / saturate 0.2/0.17 / light 0.1/0），`RuntimeShader` + `nativeCanvas` 直接画；fallback 保留 | — |
 | 5 | **关于页隐藏调试页** | logo 连点 5 次的入口未接 | 端口 `showDebugPage()`（调试开关 / 运行状态 / 最近手势 / 快速操作） |
 | 6 | ~~**概览页右上角重启按钮**~~ | ✅ **已补齐**（与设置页共用 `RestartAction.kt`） | — |
 | 7 | **`HyperPreviewActivity` / `GlassPreviewActivity`** | 迁移期专用的对照页 | 阶段 4 删除 |

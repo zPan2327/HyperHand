@@ -146,7 +146,25 @@ Modifier.drawBackdrop(backdrop, …)       // 画玻璃；IosLiquidGlassNavigati
 
 **红线**：绝不允许用「静态模糊位图」或「半透明蒙层」代替采样 —— 折射与色散必须来自真实内容。
 
-### 4.3 无需改动
+### 4.3 硬约束（实测）：采样方式必须与页面技术栈配套
+
+四种组合全部试过，只有两种能跑：
+
+| 组合 | 结果 |
+|---|---|
+| View 页面 + `ViewBackdrop` | ✅ 现状（3.4.8） |
+| **Compose 页面 + `ViewBackdrop`** | ❌ **崩溃**：`Software rendering doesn't support RuntimeShader`。`ViewBackdrop` 用 `contentHost.draw(softwareCanvas)` 把整页画进软件位图，页面里的 Compose `GraphicsLayer` / miuix RuntimeShader 在软件画布上直接抛异常（`HighlightDrawingKt.drawHighlight`） |
+| Compose 页面 + `LayerBackdrop` | ✅ 玻璃验证页 / 新入口 |
+| **Compose 外壳 + `AndroidView` 包旧 View + `LayerBackdrop`** | ❌ **采样不到**：胶囊正后方放一块 300×96dp 的粉色原生 `TextView`，玻璃里完全映不出粉色（映的还是 Compose 内容的模糊）。`layerBackdrop` 只录 Compose 绘制内容，`AndroidView` 的 `View.draw` 不进图层 |
+
+**结论：迁移必须「整套替换」，不能新旧混在同一棵树里。**
+
+因此落地方式改为：**新入口 `HyperHandActivity`（全 Compose）与旧 `MainActivity`（全 View）并存**，
+各自自洽、各自可跑；新入口逐页补齐后，再把 manifest 的 LAUNCHER 切过去、删掉旧入口。
+
+这也解释了项目原作者为什么一直没动这三个页面 —— 不是没时间，是这个组合在技术上不成立。
+
+### 4.4 无需改动
 
 `Lens` / `Vibrancy` / `InnerShadow` / `InteractiveHighlight` / `DampedDragAnimation` / `CombinedBackdrop` /
 `smartkey/*` / `credits/*` 全部原样保留。
@@ -234,15 +252,13 @@ Java 侧删除后，把 `hyperColors()` 内部换成常量即可，其余代码�
 4. 数值行右侧值**限宽 42% 屏宽**；
 5. `MiuixSlider` 是**修正版**：轨道 4dp / 圆钮 20dp，28dp 只作触摸区（旧实现把 28 当轨道厚度，比例失真）。
 
----
-
 ## 8. 阶段划分（按规格）
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 1 | 源码审计（本文档） | **已完成** |
-| 2 | 基础架构：Compose 编译环境、统一 Theme、组件层、底栏 Composable 化、ViewModel | 进行中 |
-| 3 | 页面迁移：概览 → 设置 → 关于（每页构建 + 真机验证） | 未开始 |
+| 2 | 基础架构：Compose 编译环境、统一 Theme、组件层、底栏 Composable 化、ViewModel | **已完成** |
+| 3 | 页面迁移：概览 → 设置 → 关于（每页构建 + 真机验证） | **进行中**（概览已完成） |
 | 4 | 清理：删 Java View / XML / 桥接层 | 未开始 |
 | 5 | 回归：功能 + 手感 + 主题 + 构建 + 覆盖安装 | 未开始 |
 
@@ -253,3 +269,13 @@ Java 侧删除后，把 `hyperColors()` 内部换成常量即可，其余代码�
 - `HyperIcons.kt`：`ImageVector` 桥（读 `Icons.PATHS`）；
 - `HyperComponents.kt`：Card / SectionTitle / CardSection / RowShell / TwoLine / Switch（自绘三组 miuix 弹簧）/ SwitchRow / ValueRow / ChoiceRow / NavRow / InfoText / Block / HintBlock / 按钮 / Page / `hyperPressable`；
 - `HyperPreviewActivity.kt`：样式对照页（迁移期专用，阶段 4 删除）。
+
+## 9. 已修复的问题（迁移过程中发现）
+
+| # | 现象 | 根因 | 修法 |
+|---|---|---|---|
+| 1 | Compose 图标只有方块底、里面空白 | `Icons.PATHS` 这批 Material Symbols 路径是 **SVG 坐标系（y ∈ [-960, 0]）**，原生 `Icons.draw()` 里有一句 `canvas.translate(0f, VB)` 把路径挪到 `0..960`；`ImageVector` 不做这一步 | `ImageVector.Builder.group(translationY = 960f) { addPath(...) }`。`ArrowUpDown` 是正向 0..16，**不能**一起加 |
+| 2 | 状态卡右下角手形图标被切成直角 | miuix `Card` 会把内容裁在自己的圆角边界内；原设计是 96dp 图标向右下各溢出 22/24dp（`rightMargin = -22dp`） | 图标画到 `Card` **外面**（同一个 `Box` 的兄弟节点）。代价：Tilt 按压缩放时图标不跟着倾斜 |
+| 3 | 新入口统计卡显示「已禁用」，旧版是「已启用」 | `OverviewViewModel` 的默认状态是 `enabled=false`，而新入口创建 VM 后从没推过配置 | `HyperHandActivity.pushState()` 读 `Cfg` + 心跳算状态，并注册 `ContentObserver` 盯 `Settings.Global` 真实写入 |
+
+---

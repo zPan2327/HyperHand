@@ -50,6 +50,14 @@
         <!-- 迁移期专用的 Compose 样式对照页（不是产品界面，迁移完成后删除）：
              把 Ui.java 的手绘控件集中渲染一屏，与现有设置页并排截图比对。
              adb shell am start -n io.github.zpan2327.hyperhand/.HyperPreviewActivity -->
+        <!-- 全 Compose 的新入口（迁移期与 MainActivity 并存）：
+             三页 Compose + HorizontalPager + LayerBackdrop 玻璃底栏。
+             adb shell am start -n io.github.zpan2327.hyperhand/.HyperHandActivity -->
+        <activity
+            android:name=".HyperHandActivity"
+            android:exported="true"
+            android:label="HyperHand (Compose)" />
+
         <activity
             android:name=".HyperPreviewActivity"
             android:exported="true"

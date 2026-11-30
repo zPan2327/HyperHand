@@ -1,0 +1,191 @@
+package io.github.zpan2327.hyperhand
+
+import android.database.ContentObserver
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
+import io.github.zpan2327.hyperhand.glass.HyperGlassNavBar
+import io.github.zpan2327.hyperhand.glass.rememberHyperNavItems
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+
+/**
+ * **全 Compose 的新入口**（迁移期与旧的 [MainActivity] 并存，互不干扰）。
+ *
+ * ## 为什么必须并存而不是逐步替换
+ *
+ * 实测确认了一条硬约束（详见 docs/UI_AUDIT.md）：
+ *
+ * - 旧底栏 `ViewBackdrop` 用 `contentHost.draw(softwareCanvas)` 把整页画进**软件位图**采样。
+ *   页面一旦是 Compose，软件画布上就会出现 Compose 的 `GraphicsLayer` 与 miuix 的
+ *   RuntimeShader → `Software rendering doesn't support RuntimeShader` 直接崩溃。
+ * - 新底栏 `LayerBackdrop` 用 `GraphicsLayer.record` 录**Compose 绘制内容**，
+ *   实测**采不到 `AndroidView` 里的原生 View**（胶囊后面放一块粉色原生 TextView，
+ *   玻璃里完全映不出粉色）。
+ *
+ * 也就是说「页面技术栈」和「底栏采样方式」必须配套：
+ * View 页面 → `ViewBackdrop`；Compose 页面 → `LayerBackdrop`。**两者不能混用。**
+ *
+ * 所以迁移只能按「整套替换」推进：这个 Activity 内三页全部 Compose + 新底栏，
+ * 旧 `MainActivity` 保持 View + 旧底栏，各自自洽、各自可跑，迁完再切启动入口。
+ *
+ * ## 当前进度
+ *
+ * - 概览：Compose（[OverviewPage]）
+ * - 设置 / 关于：占位，仍在旧入口
+ * - 折叠标题栏：[CollapsingTopBar]（未含条体底下那层 18dp 模糊）
+ * - 底栏：[HyperGlassNavBar] + `rememberLayerBackdrop`，真实采样
+ *
+ * 启动：
+ * ```
+ * adb shell am start -n io.github.zpan2327.hyperhand/.HyperHandActivity
+ * ```
+ */
+class HyperHandActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        actionBar?.hide()
+        val overviewVm = ViewModelProvider(this)[OverviewViewModel::class.java]
+
+        pushState(overviewVm)
+        // 开关在别处被改动时要跟上。盯 Settings.Global 的**真实写入**而不是保存广播：
+        // 保存是异步广播，App 发完立刻读往往还是旧值。
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                pushState(overviewVm)
+            }
+        }
+        for (key in arrayOf(Cfg.K_ENABLED, Cfg.K_SLIDE_ENABLED)) {
+            contentResolver.registerContentObserver(Settings.Global.getUriFor(key), false, observer)
+        }
+
+        setContent {
+            HyperTheme {
+                HyperHandApp(overviewVm)
+            }
+        }
+    }
+
+    /**
+     * 把「当前配置 + 注入状态」推给 ViewModel。
+     *
+     * 这里的判定是 `MainActivity.statusLevel()` 的无广播版本：总开关关 → 0；
+     * 有心跳 → 2；否则 1。主动探测（往 SystemUI / 桌面发 `ACTION_SET/probe`）
+     * 属于宿主业务，暂不搬过来 —— 所以本入口在「LSPosed 已禁用但旧心跳仍在」的
+     * 边界情况下可能显示得比实际乐观，正式切换入口前要一并补上。
+     */
+    private fun pushState(vm: OverviewViewModel) {
+        val cfg = Cfg.get(this)
+        val alive = maxOf(
+            Cfg.aliveTs(this, Cfg.K_ALIVE_SYSUI),
+            Cfg.aliveTs(this, Cfg.K_ALIVE_LAUNCHER),
+        )
+        val status = when {
+            !cfg.enabled -> 0
+            alive > 0 -> 2
+            else -> 1
+        }
+        vm.update(status, cfg.enabled, cfg.slideEnabled)
+    }
+}
+
+@Composable
+private fun HyperHandApp(vm: OverviewViewModel) {
+    val colors = hyperColors
+    val density = LocalDensity.current
+    val backdrop = rememberLayerBackdrop()
+    val pagerState = rememberPagerState(pageCount = { 3 })
+    val scope = rememberCoroutineScope()
+    val overview by vm.state.collectAsState()
+    // 只有手指拖动时才让指示器跟手；点底栏 / 代码切页交给底栏自己的弹簧
+    // （否则 280ms 的整段滚动会让指示器「飞一帧、卡三帧、再跳一下」）。
+    val dragged by pagerState.interactionSource.collectIsDraggedAsState()
+
+    // 顶部只认状态栏（小米 14 上 mandatorySystemGestures.top 是 170px ≠ 状态栏 134px，
+    // 取并集会让内容整体下移 12dp）；底部取 systemBars 与 systemGestures 的较大值
+    // （Android 15+ 手势导航下 systemBars.bottom 可能返回 0）。
+    val statusPx = with(density) { WindowInsets.statusBars.getTop(this) }
+    val bottomPx = with(density) {
+        maxOf(WindowInsets.systemBars.getBottom(this), WindowInsets.systemGestures.getBottom(this))
+    }
+
+    Box(Modifier.fillMaxSize().background(colors.bg)) {
+        HorizontalPager(
+            state = pagerState,
+            // 整块 pager 内容被录进 backdrop，玻璃从这里面取样。
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop),
+        ) { page ->
+            when (page) {
+                0 -> OverviewPage(
+                    state = overview,
+                    statusInsetPx = statusPx,
+                    bottomInsetPx = bottomPx,
+                    onOpenSettings = {
+                        scope.launch { pagerState.animateScrollToPage(1) }
+                    },
+                )
+
+                1 -> PlaceholderPage(
+                    title = stringResource(R.string.main_002),
+                    statusInsetPx = statusPx,
+                    note = "设置页尚未迁移：请先用旧入口（MainActivity）查看。",
+                )
+
+                else -> PlaceholderPage(
+                    title = stringResource(R.string.main_003),
+                    statusInsetPx = statusPx,
+                    note = "关于页尚未迁移：请先用旧入口（MainActivity）查看。",
+                )
+            }
+        }
+
+        HyperGlassNavBar(
+            items = rememberHyperNavItems(),
+            selectedIndex = pagerState.currentPage,
+            onItemClick = { scope.launch { pagerState.animateScrollToPage(it) } },
+            backdrop = backdrop,
+            position = if (dragged) {
+                pagerState.currentPage + pagerState.currentPageOffsetFraction
+            } else {
+                null
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            accent = colors.primary,
+            isDark = colors.night,
+        )
+    }
+}

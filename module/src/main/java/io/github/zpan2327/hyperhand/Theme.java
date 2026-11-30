@@ -167,12 +167,6 @@ final class Theme {
             p.barBg = 0xF2F7F7F7;
             p.barLine = 0x14000000;
         }
-        if (demoBg) {
-            // 渐变背景演示：卡片与页面都半透明，让颜色透上来
-            p.bg = 0x00000000;
-            p.card = p.night ? 0x99101014 : 0xB8FFFFFF;
-            p.barBg = 0x00000000;
-        }
         return p;
     }
 
@@ -286,49 +280,5 @@ final class Theme {
 
     static float clamp01(float v) {
         return v < 0f ? 0f : (v > 1f ? 1f : v);
-    }
-
-    /** squircle 圆角（miuix 连续曲率），替代 GradientDrawable 的普通圆角。 */
-    static Squircle.D round(int color, float radius) {
-        return new Squircle.D(color, radius);
-    }
-
-    static Squircle.D roundStroke(int color, float radius, int strokeColor, int strokeWidth) {
-        return new Squircle.D(color, radius).stroke(strokeColor, strokeWidth);
-    }
-
-    /**
-     * 调试用：把页面底色换成彩色渐变（`am start --es bg grad`）。
-     * 纯 #F7F7F7 底下玻璃没有东西可折射，看不出通透与厚度；
-     * 换成渐变才能在真机上判断液态玻璃到底做到什么程度。
-     */
-    static boolean demoBg;
-
-    /** 页面底色：miuix 的 surface 是纯色，玻璃底栏才有"透过去"的对象。 */
-    static Drawable pageBackground(Colors p) {
-        if (!demoBg) {
-            return round(p.bg, 0f);
-        }
-        // 上到下：蓝 → 紫 → 粉 → 橙 → 青，整屏都有颜色，底部也不例外
-        int[] colors = p.night
-                ? new int[] {0xFF12203F, 0xFF3A1350, 0xFF571332, 0xFF0E2C42, 0xFF13203F}
-                : new int[] {0xFFA8C8FF, 0xFFC9A8F0, 0xFFF3B6D2, 0xFFFFC9A8, 0xFF8FE3E8};
-        return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors);
-    }
-
-    /** 无阴影的柔和投影（硬件层也能画）：多层递减透明度的圆角矩形。 */
-    static void softShadow(Canvas canvas, RectF rect, float radius, float spread, int color) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        int layers = 6;
-        for (int i = layers; i >= 1; i--) {
-            float t = i / (float) layers;
-            float grow = spread * t;
-            p.setColor(alpha(color, (1f - t) * 0.9f / layers * 2.2f));
-            RectF r = new RectF(rect.left - grow, rect.top - grow + spread * 0.35f,
-                    rect.right + grow, rect.bottom + grow + spread * 0.35f);
-            Path path = new Path();
-            Squircle.rect(path, r, radius + grow);
-            canvas.drawPath(path, p);
-        }
     }
 }

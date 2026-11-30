@@ -42,7 +42,6 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import io.github.zpan2327.hyperhand.glass.dialogs.LocalNumberPicker
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import io.github.zpan2327.hyperhand.smartkey.data.RuleRepository
@@ -117,7 +116,6 @@ fun SettingsScreen(
     var restarting by remember { mutableStateOf(false) }
     var confirmRestart by remember { mutableStateOf(false) }
 
-    var chooser by remember { mutableStateOf<ChoiceRequest?>(null) }
 
     HyperScaffold(
         title = stringResource(R.string.main_002),
@@ -428,13 +426,6 @@ fun SettingsScreen(
         }
     }
 
-    chooser?.let { req ->
-        ChoiceDialog(
-            request = req,
-            onDismiss = { chooser = null },
-        )
-    }
-
     if (confirmRestart) {
         RestartConfirmDialog(
             onDismiss = { confirmRestart = false },
@@ -558,74 +549,6 @@ private fun NumberPickerDialog(
 }
 
 /** 单选列表弹窗（触发模式 / 动画曲线 / 面板左右 / 语言）。 */
-private class ChoiceRequest(
-    val title: String,
-    val labels: List<String>,
-    val summaries: List<String>,
-    val selected: Int,
-    val onPick: (Int) -> Unit,
-)
-
-@Composable
-private fun ChoiceDialog(
-    request: ChoiceRequest,
-    onDismiss: () -> Unit,
-) {
-    val colors = hyperColors
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 420.dp)
-                .background(colors.card, SquircleShape(32.dp))
-                .padding(vertical = 16.dp),
-        ) {
-            HyperTextLabel(
-                text = request.title,
-                color = colors.title,
-                size = HyperText.row,
-                weight = HyperWeight.medium,
-                lineHeight = 22.sp,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            )
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                request.labels.forEachIndexed { index, label ->
-                    val isSelected = index == request.selected
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onDismiss()
-                                request.onPick(index)
-                            }
-                            .padding(horizontal = 24.dp, vertical = 12.dp),
-                    ) {
-                        HyperTextLabel(
-                            text = label,
-                            color = if (isSelected) colors.primary else colors.title,
-                            size = HyperText.row,
-                            weight = if (isSelected) HyperWeight.medium else HyperWeight.regular,
-                            lineHeight = 22.sp,
-                        )
-                        request.summaries.getOrNull(index)?.takeIf { it.isNotEmpty() }?.let { s ->
-                            HyperTextLabel(
-                                text = s,
-                                color = colors.summary,
-                                size = HyperText.sum,
-                                lineHeight = 19.sp,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 // ---------------------------------------------------------------- 工具
 

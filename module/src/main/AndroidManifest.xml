@@ -48,29 +48,6 @@
             </intent-filter>
         </activity>
 
-        <!-- 旧入口（全原生 View）：不再出现在桌面，保留一个版本用于回滚与并排对比。
-             adb shell am start -n io.github.zpan2327.hyperhand/.MainActivity -->
-        <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:label="HyperHand (旧版 View)" />
-
-        <!-- 迁移期专用的 Compose 样式对照页（不是产品界面，迁移完成后删除）：
-             把 Ui.java 的手绘控件集中渲染一屏，与现有设置页并排截图比对。
-             adb shell am start -n io.github.zpan2327.hyperhand/.HyperPreviewActivity -->
-        <activity
-            android:name=".HyperPreviewActivity"
-            android:exported="true"
-            android:label="Compose 样式对照" />
-
-        <!-- 液态玻璃底栏的全 Compose 验证页（迁移期专用，阶段 4 删除）：
-             用 miuix LayerBackdrop 真实采样 Compose 图层，替代 ViewBackdrop 的位图路径。
-             adb shell am start -n io.github.zpan2327.hyperhand/.GlassPreviewActivity -->
-        <activity
-            android:name=".GlassPreviewActivity"
-            android:exported="true"
-            android:label="玻璃底栏验证" />
-
         <!-- 智能按键映射首页（Miuix Compose），从设置页第一项启动。 -->
         <activity
             android:name="io.github.zpan2327.hyperhand.smartkey.SmartKeyActivity"

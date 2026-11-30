@@ -60,12 +60,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * Compose 版组件层 —— 与 [Ui] 逐条对齐。
@@ -93,67 +99,22 @@ fun HyperTextLabel(
     textAlign: TextAlign? = null,
     maxLines: Int = Int.MAX_VALUE,
 ) {
-    BasicText(
+    // 走 miuix 的 Text（字体族/字距/行高默认值都来自 MiuixTheme），
+    // 不再用 BasicText + 手写 TextStyle。
+    Text(
         text = text,
-        style = TextStyle(
-            color = color,
-            fontSize = size,
-            fontWeight = weight,
-            lineHeight = lineHeight,
-            textAlign = textAlign ?: TextAlign.Unspecified,
-        ),
+        modifier = modifier,
+        color = color,
+        fontSize = size,
+        fontWeight = weight,
+        lineHeight = lineHeight,
+        textAlign = textAlign ?: TextAlign.Start,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
     )
 }
 
 // ---------------------------------------------------------------- 基础行
-
-/** 行外壳：minHeight 56dp、左右 16dp、上下 10dp，垂直居中（对应 `Ui.rowShell`）。 */
-@Composable
-fun HyperRowShell(
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = HyperDimens.rowMinH)
-            .padding(horizontal = HyperDimens.rowPadH, vertical = HyperDimens.rowPadV),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
-}
-
-/** 两行内容：标题 17sp Medium + 摘要 14sp，摘要与标题间距 3dp（对应 `Ui.twoLine`）。 */
-@Composable
-fun HyperTwoLine(
-    title: String,
-    summary: String?,
-    modifier: Modifier = Modifier,
-    titleColor: Color? = null,
-) {
-    val c = hyperColors
-    Column(modifier = modifier) {
-        HyperTextLabel(
-            text = title,
-            color = titleColor ?: c.title,
-            size = HyperText.row,
-            weight = HyperWeight.medium,
-            lineHeight = HyperLineHeight.row,
-        )
-        if (!summary.isNullOrEmpty()) {
-            HyperTextLabel(
-                text = summary,
-                color = c.summary,
-                size = HyperText.sum,
-                lineHeight = HyperLineHeight.summary,
-                modifier = Modifier.padding(top = 3.dp),
-            )
-        }
-    }
-}
 
 // ---------------------------------------------------------------- 卡片
 
@@ -171,10 +132,9 @@ fun HyperCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = hyperColors
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(color = if (glass) c.cardGlass else c.card, shape = HyperShapes.card),
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.defaultColors(color = if (glass) c.cardGlass else c.card),
         content = content,
     )
 }
@@ -200,16 +160,11 @@ fun HyperSectionTitle(text: String, modifier: Modifier = Modifier) {
 /** 卡内分段标题：padding(16, 16, 16, 4)，与卡内行文字左边界对齐（对应 `Ui.cardSection`）。 */
 @Composable
 fun HyperCardSection(text: String, modifier: Modifier = Modifier) {
-    val c = hyperColors
-    HyperTextLabel(
+    SmallTitle(
         text = text,
-        color = c.section,
-        size = HyperText.section,
-        weight = HyperWeight.bold,
-        lineHeight = HyperLineHeight.section,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 4.dp),
+        modifier = modifier.fillMaxWidth(),
+        textColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        insideMargin = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 4.dp),
     )
 }
 
@@ -273,64 +228,6 @@ fun Modifier.hyperPressable(
 }
 
 // ---------------------------------------------------------------- 开关
-
-/**
- * Miuix Switch，自绘（对应 `Ui.SwitchView`）：49 × 28dp 轨道、20dp 圆钮（关 4 / 开 25）、
- * 按下圆钮放大 1.127。
- *
- * 三组弹簧照搬 miuix 原值：轨道色 `spring(438.6, 0.99)`、圆钮位移 `spring(987, 0.7)`、
- * 按压缩放 `spring(987, 0.6)`。Compose 的 `spring()` 与原生侧手写的半隐式欧拉积分
- * 是同一个物理模型，参数相同即手感相同。
- */
-@Composable
-fun HyperSwitch(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    val colors = hyperColors
-    val context = LocalContext.current
-    val track = remember { Animatable(if (checked) 1f else 0f) }
-    val press = remember { Animatable(0f) }
-
-    LaunchedEffect(checked) {
-        track.animateTo(
-            targetValue = if (checked) 1f else 0f,
-            animationSpec = spring(dampingRatio = 0.99f, stiffness = 438.6f),
-        )
-    }
-
-    val offColor = if (colors.night) Color(0xFF505050) else Color(0xFFE6E6E6)
-    val trackColor = lerp(offColor, colors.primary, track.value.coerceIn(0f, 1f))
-
-    // **开关本体不处理点击**：整行已经可点，若这里再 `detectTapGestures`，
-    // 一次点击会同时命中子（开关）与父（行）→ 切换两次 → 值回到原样，
-    // 表现就是「点开关没反应，点行才有用」。miuix 的 `SwitchPreference`
-    // 也是「整行一个 clickable，开关只是画出来的」。
-    Canvas(
-        modifier = modifier.size(49.dp, 28.dp),
-    ) {
-        val w = size.width
-        val h = size.height
-        val t = track.value.coerceIn(0f, 1f)
-        drawRoundRect(color = trackColor, cornerRadius = CornerRadius(h / 2f, h / 2f))
-
-        val thumb = 20.dp.toPx() * (1f + 0.127f * press.value.coerceIn(0f, 1f))
-        val left = 4.dp.toPx() + t * (w - 8.dp.toPx() - thumb)
-        val cy = h / 2f
-        drawCircle(
-            color = Color(0x1F000000),
-            radius = thumb / 2f,
-            center = Offset(left + thumb / 2f, cy + 1.2.dp.toPx()),
-        )
-        drawCircle(
-            color = Color.White,
-            radius = thumb / 2f,
-            center = Offset(left + thumb / 2f, cy),
-        )
-    }
-}
 
 /**
  * 开关行（对应 `Ui.switchRow`）。
@@ -412,36 +309,6 @@ fun HyperValueRow(
     )
 }
 
-/** 单选行：右侧显示当前选项文字（对应 `Ui.choiceRow`）。 */
-@Composable
-fun HyperChoiceRow(
-    title: String,
-    summary: String?,
-    selectedText: String,
-    enabled: Boolean = true,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val c = hyperColors
-    HyperRowShell(
-        modifier = modifier
-            .hyperPressable(onClick = onClick, enabled = enabled)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
-    ) {
-        HyperTwoLine(title, summary, Modifier.weight(1f))
-        Spacer(Modifier.width(12.dp))
-        HyperTextLabel(
-            text = selectedText,
-            color = c.chevron,
-            size = HyperText.sum,
-            lineHeight = HyperLineHeight.summary,
-            textAlign = TextAlign.End,
-            modifier = Modifier.widthIn(max = hyperValueMaxWidth()),
-        )
-        DropdownArrowEnd()
-    }
-}
-
 /** 操作 / 跳转行：可选图标方块 + 两行文字 + 可选行尾文字 + 右箭头（对应 `Ui.navRow`）。 */
 @Composable
 fun HyperNavRow(
@@ -473,93 +340,7 @@ fun HyperNavRow(
     )
 }
 
-/** 圆角图标底 + 线性图标（对应 `Ui.iconTile`）：32dp、圆角 10dp、底色为强调色的 10%/20%。 */
-@Composable
-fun HyperIconTile(kind: Int, tint: Color, modifier: Modifier = Modifier) {
-    val colors = hyperColors
-    Box(
-        modifier = modifier
-            .size(32.dp)
-            .background(
-                color = tint.withAlpha(if (colors.night) 0.20f else 0.10f),
-                shape = SquircleShape(10.dp),
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        HyperIcon(kind, 18.dp, tint)
-    }
-}
-
 // ---------------------------------------------------------------- 信息块
-
-/**
- * SonyPods InfoText：标签 17sp Medium 在上、数值 14sp 在下，条目间距 24dp、无分隔线
- * （对应 `Ui.infoText` / `Ui.infoPair`）。
- */
-@Composable
-fun HyperInfoText(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    gapAfter: Boolean = true,
-) {
-    val c = hyperColors
-    Column(modifier = modifier.padding(bottom = if (gapAfter) 24.dp else 0.dp)) {
-        HyperTextLabel(
-            text = label,
-            color = c.title,
-            size = HyperText.row,
-            weight = HyperWeight.medium,
-            lineHeight = HyperLineHeight.row,
-        )
-        HyperTextLabel(
-            text = value,
-            color = c.summary,
-            size = HyperText.sum,
-            lineHeight = HyperLineHeight.summary,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-    }
-}
-
-/** 多行说明块：14sp、行距 4dp、padding(16, 10, 16, 14)（对应 `Ui.block`）。 */
-@Composable
-fun HyperBlock(text: String, modifier: Modifier = Modifier) {
-    val c = hyperColors
-    HyperTextLabel(
-        text = text,
-        color = c.summary,
-        size = HyperText.sum,
-        lineHeight = HyperLineHeight.summaryLoose,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 14.dp),
-    )
-}
-
-/** 卡内强调块（浅色底）：圆角 10dp、高亮色 7%/16%、外边距(16, 2, 16, 14)（对应 `Ui.hintBlock`）。 */
-@Composable
-fun HyperHintBlock(
-    text: String,
-    accent: Color,
-    modifier: Modifier = Modifier,
-) {
-    val colors = hyperColors
-    HyperTextLabel(
-        text = text,
-        color = colors.summary,
-        size = HyperText.sum,
-        lineHeight = HyperLineHeight.summary,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, top = 2.dp, end = 16.dp, bottom = 14.dp)
-            .background(
-                color = accent.withAlpha(if (colors.night) 0.16f else 0.07f),
-                shape = SquircleShape(10.dp),
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    )
-}
 
 // ---------------------------------------------------------------- 按钮
 
@@ -571,28 +352,14 @@ fun HyperPrimaryButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val c = hyperColors
-    Box(
-        modifier = modifier
-            .height(40.dp)
-            .hyperPressable(
-                onClick = onClick,
-                enabled = enabled,
-                light = false,
-                pressScale = 0.965f,
-                shape = HyperShapes.button,
-            )
-            .background(color = c.primary, shape = HyperShapes.button),
-        contentAlignment = Alignment.Center,
+    // miuix 官方 Button（primary 配色）。
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        colors = ButtonDefaults.buttonColorsPrimary(),
     ) {
-        HyperTextLabel(
-            text = text,
-            color = c.onPrimary,
-            size = HyperText.row,
-            weight = HyperWeight.medium,
-            lineHeight = HyperLineHeight.row,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
+        Text(text = text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -604,28 +371,14 @@ fun HyperSecondaryButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val c = hyperColors
-    Box(
-        modifier = modifier
-            .height(40.dp)
-            .hyperPressable(
-                onClick = onClick,
-                enabled = enabled,
-                light = false,
-                pressScale = 0.965f,
-                shape = HyperShapes.button,
-            )
-            .background(color = c.fill, shape = HyperShapes.button),
-        contentAlignment = Alignment.Center,
+    // miuix 官方 Button（secondary 配色，灰底）。
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        colors = ButtonDefaults.buttonColors(),
     ) {
-        HyperTextLabel(
-            text = text,
-            color = c.onFill,
-            size = HyperText.row,
-            weight = HyperWeight.medium,
-            lineHeight = HyperLineHeight.row,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
+        Text(text = text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -658,12 +411,6 @@ fun HyperPage(
             .padding(horizontal = pad),
         content = content,
     )
-}
-
-/** 页面级的竖向间距工具：卡片之间 12dp（对应 `Ui.cardLp`）。 */
-@Composable
-fun HyperCardGap() {
-    Spacer(Modifier.height(HyperDimens.cardGap))
 }
 
 /**

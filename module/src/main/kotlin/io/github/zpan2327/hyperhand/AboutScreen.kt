@@ -37,6 +37,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
@@ -177,7 +182,7 @@ fun AboutScreen(
                         .padding(horizontal = HyperDimens.rowPadH, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AppIconImage(56.dp)
+                    DeveloperAvatar(56.dp)
                     Column(Modifier.padding(start = 14.dp).weight(1f)) {
                         HyperTextLabel(
                             text = stringResource(R.string.about_002),
@@ -255,7 +260,7 @@ fun AboutScreen(
                 .padding(top = heroTop),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            AppIconImage(
+            HeroLogo(
                 size = 88.dp,
                 modifier = Modifier
                     .then(
@@ -669,4 +674,101 @@ private fun aboutBlendColors(dark: Boolean): List<BlendColorEntry> = if (dark) {
         BlendColorEntry(Color(0xFF4F4F4F), BlurBlendMode.LinearLight),
         BlendColorEntry(Color(0xFF1AF200), BlurBlendMode.Lab),
     )
+}
+
+/**
+ * 关于页的 logo —— **直接引用旧实现的绘制源码**，不是重画：
+ *
+ * `AboutPage.AppIcon.onDraw()` 的做法是「G2 连续曲率圆角方块 **减去** 手掌轮廓」，
+ * 用 `Path.Op.DIFFERENCE` 挖出一个镂空洞，玻璃只填在方块上、手掌处透出背景。
+ *
+ * 这里调用的两个工具都是项目里现成的：
+ * - [G2RoundedRect.addToPath] —— 原版 AppIcon 用的同一套 G2 圆角（不是 addRoundRect）；
+ * - [Icons.glyph] —— 把 `Icons.PATHS[HAND]` 变换到目标矩形，与 `Icons.draw` 同一套坐标。
+ *
+ * 圆角半径 r = s × 0.27、手掌内缩 inset = s × 0.22，与原版逐值一致。
+ */
+@Composable
+private fun HeroLogo(
+    size: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val colors = hyperColors
+    Canvas(modifier.size(size)) {
+        val s = this.size.width
+        if (s <= 0f) return@Canvas
+        val shape = android.graphics.Path()
+        G2RoundedRect.addToPath(shape, s, s, s * 0.27f)
+        val inset = s * 0.22f
+        val hand = Icons.glyph(Icons.HAND, inset, inset, s - inset * 2f)
+        // 方块减手掌 = 镂空。原版注释：图形是"洞"，透出下层背景，不是叠一层白色描边。
+        shape.op(hand, android.graphics.Path.Op.DIFFERENCE)
+        drawPath(shape.asComposePath(), colors.primary)
+    }
+}
+
+/**
+ * 开发者头像 —— 与旧 `AboutPage.avatar()` 同参数：圆形裁剪、centerCrop 等比铺满、
+ * 2dp 白色描边（0.85 不透明度）、无图时用强调色 12%/24% 兜底。
+ *
+ * 图源是 `R.drawable.avatar`（旧实现用的就是这张，不是应用图标）。
+ * 解码沿用旧 `loadAvatar()` 的三个参数：ARGB_8888、`inScaled = false`（避免 aapt2 按密度放大再缩回）、
+ * `inSampleSize = 2`（源图 940×940，56dp 显示足够）。
+ */
+@Composable
+private fun DeveloperAvatar(size: Dp, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val colors = hyperColors
+    val bitmap = remember {
+        runCatching {
+            val o = android.graphics.BitmapFactory.Options().apply {
+                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                inScaled = false
+                inSampleSize = 2
+            }
+            android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.avatar, o)
+        }.getOrNull()
+    }
+
+    Canvas(modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val r = minOf(w, h) / 2f
+        val inset = 1.dp.toPx()
+        val circle = androidx.compose.ui.graphics.Path().apply {
+            addOval(
+                Rect(
+                    left = w / 2f - (r - inset),
+                    top = h / 2f - (r - inset),
+                    right = w / 2f + (r - inset),
+                    bottom = h / 2f + (r - inset),
+                ),
+            )
+        }
+        clipPath(circle) {
+            if (bitmap != null && !bitmap.isRecycled) {
+                val scale = maxOf(w / bitmap.width, h / bitmap.height)
+                val dw = bitmap.width * scale
+                val dh = bitmap.height * scale
+                drawImage(
+                    image = bitmap.asImageBitmap(),
+                    dstOffset = androidx.compose.ui.unit.IntOffset(
+                        ((w - dw) / 2f).toInt(),
+                        ((h - dh) / 2f).toInt(),
+                    ),
+                    dstSize = androidx.compose.ui.unit.IntSize(dw.toInt(), dh.toInt()),
+                )
+            } else {
+                drawCircle(
+                    color = colors.primary.copy(alpha = if (colors.night) 0.24f else 0.12f),
+                    radius = r - inset,
+                )
+            }
+        }
+        drawCircle(
+            color = Color.White.copy(alpha = 0.85f),
+            radius = r - inset,
+            style = Stroke(width = 2.dp.toPx()),
+        )
+    }
 }

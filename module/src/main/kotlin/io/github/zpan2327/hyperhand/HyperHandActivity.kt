@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -147,6 +148,7 @@ private fun HyperHandApp(
 ) {
     val colors = hyperColors
     val density = LocalDensity.current
+    val context = LocalContext.current
     val backdrop = rememberLayerBackdrop()
     val pagerState = rememberPagerState(initialPage = startPage.coerceIn(0, 2), pageCount = { 3 })
     val scope = rememberCoroutineScope()
@@ -191,10 +193,14 @@ private fun HyperHandApp(
                     onRestart = onRestart,
                 )
 
-                else -> PlaceholderPage(
-                    title = stringResource(R.string.main_003),
+                else -> AboutScreen(
                     statusInsetPx = statusPx,
-                    note = "关于页尚未迁移：请先用旧入口（MainActivity）查看。",
+                    bottomInsetPx = bottomPx,
+                    onOpenCredits = {
+                        context.startActivity(
+                            android.content.Intent(context, io.github.zpan2327.hyperhand.credits.CreditsActivity::class.java),
+                        )
+                    },
                 )
             }
         }

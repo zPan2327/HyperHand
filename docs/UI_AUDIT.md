@@ -258,7 +258,7 @@ Java 侧删除后，把 `hyperColors()` 内部换成常量即可，其余代码�
 |---|---|---|
 | 1 | 源码审计（本文档） | **已完成** |
 | 2 | 基础架构：Compose 编译环境、统一 Theme、组件层、底栏 Composable 化、ViewModel | **已完成** |
-| 3 | 页面迁移：概览 → 设置 → 关于（每页构建 + 真机验证） | **进行中**（概览·设置已完成） |
+| 3 | 页面迁移：概览 → 设置 → 关于（每页构建 + 真机验证） | **已完成**（三页齐） |
 | 4 | 清理：删 Java View / XML / 桥接层 | 未开始 |
 | 5 | 回归：功能 + 手感 + 主题 + 构建 + 覆盖安装 | 未开始 |
 
@@ -279,3 +279,23 @@ Java 侧删除后，把 `hyperColors()` 内部换成常量即可，其余代码�
 | 3 | 新入口统计卡显示「已禁用」，旧版是「已启用」 | `OverviewViewModel` 的默认状态是 `enabled=false`，而新入口创建 VM 后从没推过配置 | `HyperHandActivity.pushState()` 读 `Cfg` + 心跳算状态，并注册 `ContentObserver` 盯 `Settings.Global` 真实写入 |
 
 ---
+
+---
+
+## 10. 待补清单（新入口 `HyperHandActivity` 与旧入口的差距）
+
+按影响从大到小排列。这些都是**已确认存在**的差异，不是推测：
+
+| # | 缺口 | 现状 | 补齐方式 |
+|---|---|---|---|
+| 1 | **重启作用域** | 新入口点击只弹提示「请先在旧入口操作」，不做假动作 | 三个作用域（system_server / SystemUI / 桌面）选择对话框 + root `killall` / 非 root 退回 SystemUI 自杀 + 超时兜底，整套从 `MainActivity.restartScopes()/restartScopeNow()` 搬 |
+| 2 | **顶栏条体模糊** | 只有 90% 不透明底色，缺那层 18dp 高斯 | 用同一个 `layerBackdrop` 或 `Modifier.blur` 补（原版 `RenderNode` + `RenderEffect`） |
+| 3 | **关于页 hero 玻璃透色** | 图标与字标是固定色；原版用 `GlassNode`（RenderNode + RenderEffect）逐帧录背景做模糊调色，颜色随渐变流动 | 把 wash 的当前取色传给 hero，用 `Brush` / `graphicsLayer` 重新着色 |
+| 4 | **关于页背景 AGSL** | 走的是 `MiuixBg.drawFallback()` 的 4 层径向渐变；原版 API 33+ 用 `RuntimeShader`（噪声 + 去饱和） | 移植 AGSL 到 `RuntimeShader`，或接受 fallback 观感（色点/色组/周期已 1:1 照抄） |
+| 5 | **关于页隐藏调试页** | logo 连点 5 次的入口未接 | 端口 `showDebugPage()`（调试开关 / 运行状态 / 最近手势 / 快速操作） |
+| 6 | **概览页右上角重启按钮** | 新入口未显示（`onRestart` 传 null） | 依赖第 1 项 |
+| 7 | **`HyperPreviewActivity` / `GlassPreviewActivity`** | 迁移期专用的对照页 | 阶段 4 删除 |
+| 8 | **旧入口 `MainActivity` 全套** | 仍可运行、功能完整 | 阶段 4：补齐 1-2 项后，把 manifest 的 LAUNCHER 切到新入口，删除旧入口与其 View/桥接层 |
+
+**当前可用状态**：新入口三页（概览 / 设置 / 关于）已全部 Compose 化，玻璃底栏真实采样，
+横滑与折叠标题栏正常；旧入口保留完整功能作为兜底。两者签名一致，可共存安装。

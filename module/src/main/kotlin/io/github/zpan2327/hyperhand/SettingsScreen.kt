@@ -118,7 +118,9 @@ fun SettingsScreen(
 
     HyperScaffold(
         title = stringResource(R.string.main_002),
+        subtitle = stringResource(R.string.main_004),
         collapse = collapse,
+        titleAlwaysVisible = true,
         scrollBehavior = behavior,
     ) { inner ->
         Box(Modifier.fillMaxSize()) {
@@ -126,7 +128,7 @@ fun SettingsScreen(
             scrollState = scroll,
             modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
             contentPadding = PaddingValues(
-                top = inner.calculateTopPadding() + HyperDimens.headerBlock,
+                top = inner.calculateTopPadding(),
                 bottom = inner.calculateBottomPadding() + 106.dp,
             ),
         ) {
@@ -420,13 +422,6 @@ fun SettingsScreen(
                 modifier = Modifier.padding(start = 4.dp, top = 12.dp, end = 4.dp),
             )
         }
-
-        HyperLargeTitle(
-            title = stringResource(R.string.main_002),
-            subtitle = stringResource(R.string.main_004),
-            collapse = collapse,
-            topPadding = inner.calculateTopPadding(),
-        )
         }
     }
 

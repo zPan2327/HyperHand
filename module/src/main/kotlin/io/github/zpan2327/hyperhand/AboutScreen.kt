@@ -16,8 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.delay
@@ -48,20 +49,27 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurBlendMode
 import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.blur.textureBlur
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.cos
@@ -98,7 +106,6 @@ fun AboutScreen(
     val colors = hyperColors
     val context = LocalContext.current
     val density = LocalDensity.current
-    val scroll = rememberScrollState()
 
     // 背景动画的时间源：只在 draw 阶段读，不触发重组（每帧写 state 的是同一个值）。
     val washTime = remember { mutableFloatStateOf(0f) }
@@ -124,226 +131,274 @@ fun AboutScreen(
     val blendColors = remember(colors.night) { aboutBlendColors(colors.night) }
 
 
-    val statusInset = with(density) { statusInsetPx.toDp() }
-    // 顶距照抄旧 applyHeroTop()：padding(top = statusInset + 144dp)。
-    // 144 = 状态栏 52 + HERO_EXTRA_TOP 40 + 留白 52（SonyPods 的式子），
-    // 少算这一段 hero 会整体上移、整页观感都会偏。
-    val heroTop = statusInset + 144.dp
-    val heroContent = heroTop + 88.dp + 12.dp + 52.dp + 5.dp + 22.dp
-    // 占位高度 = hero 高度 + 126dp 余量（旧 computeBudget 的 budget 定义：
-    // heroLayer.bottom - colTop + 126dp）。滚满这段，背景与 hero 正好全部淡出。
-    val heroBudget = heroContent + 126.dp
-    val heroBudgetPx = with(density) { heroBudget.toPx() }
-    val progress by remember {
-        derivedStateOf { (scroll.value / heroBudgetPx).coerceIn(0f, 1f) }
-    }
-    // hero 三个元素**分别**淡出（miuix example 的区间：版本号 0.05、字标 0.20、图标 0.35，
-    // 每个跨度 0.15，并带 5% 缩放）。不是整体 alpha —— 那样三样会一起消失。
-    val pVersion = ((progress - 0.05f) / 0.15f).coerceIn(0f, 1f)
-    val pWord = ((progress - 0.20f) / 0.15f).coerceIn(0f, 1f)
-    val pIcon = ((progress - 0.35f) / 0.15f).coerceIn(0f, 1f)
+    // ---------------------------------------------------------------- SonyPods 的滚动模型
+    val listState = rememberLazyListState()
+    val behavior = MiuixScrollBehavior(rememberTopAppBarState())
+    var heroHeightDp by remember { mutableStateOf(280.dp) }
 
-    val collapse by remember {
+    // 0 = 顶部，1 = hero 完全滚走。SonyPods 用「占位 item 的滚出比例」当驱动量。
+    val scrollProgress by remember {
         derivedStateOf {
-            val headerPx = with(density) { HyperDimens.headerBlock.toPx() }
-            (scroll.value / headerPx).coerceIn(0f, 1f)
+            when {
+                listState.firstVisibleItemIndex > 0 -> 1f
+                else -> {
+                    val spacer = listState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.key == LOGO_SPACER_KEY }
+                    if (spacer != null && spacer.size > 0) {
+                        (listState.firstVisibleItemScrollOffset.toFloat() / spacer.size)
+                            .coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                }
+            }
         }
     }
+    val collapsed = scrollProgress >= 1f
 
-    val bottomPad = with(density) { bottomInsetPx.toDp() } + 106.dp
+    // hero 三个元素分别淡出（区间与 miuix example 一致：版本 0.05 / 字标 0.20 / 图标 0.35）。
+    val pVersion = ((scrollProgress - 0.05f) / 0.15f).coerceIn(0f, 1f)
+    val pWord = ((scrollProgress - 0.20f) / 0.15f).coerceIn(0f, 1f)
+    val pIcon = ((scrollProgress - 0.35f) / 0.15f).coerceIn(0f, 1f)
+
     // 组合期取一次：onClick 是普通 lambda，里面不能调 @Composable。
     val usageUrl = usageUrl()
 
-    val behavior = MiuixScrollBehavior(rememberTopAppBarState())
-
     Box(Modifier.fillMaxSize().background(colors.bg)) {
-        // ① 流动渐变（随滚动一起淡出，淡完露出下面的页面底色 —— 底栏采样要有颜色）。
+        // ① 全屏流动渐变（SonyPods 的 BgEffectBackground：alpha = 1 - scrollProgress）
         MiuixWashBackground(
             time = { washTime.floatValue },
             night = colors.night,
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .graphicsLayer { alpha = (1f - progress * 1.15f).coerceIn(0f, 1f) },
+                .graphicsLayer { alpha = (1f - scrollProgress).coerceIn(0f, 1f) },
         )
 
-        // ② 滚动内容（MIUIX Scaffold：顶栏透明、大标题就是 hero 本身）
         HyperScaffold(
             title = stringResource(R.string.main_003),
-            collapse = collapse,
-            // 关于页自带整屏渐变：条体滚到底才化底色（旧 TopBar 的 plain 语义）。
+            // SonyPods: color = if (collapsed) surface else Color.Transparent
+            collapse = if (collapsed) 1f else 0f,
             plain = true,
             containerColor = Color.Transparent,
             scrollBehavior = behavior,
         ) { inner ->
-        HyperPage(
-            scrollState = scroll,
-            background = Color.Transparent,
-            modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                top = inner.calculateTopPadding(),
-                bottom = inner.calculateBottomPadding() + 106.dp,
-            ),
-        ) {
-            Spacer(Modifier.height(heroBudget))
+            val contentTop = inner.calculateTopPadding()
+            Box(Modifier.fillMaxSize()) {
 
-            // ---------------------------------------------------------- 开发者
-            HyperSectionTitle(stringResource(R.string.about_001))
-            HyperCard(glass = true) {
-                Row(
+                // ② 滚动内容：占位 + 锚定首屏底部的卡片（SonyPods 的 item 结构）
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(behavior.nestedScrollConnection),
+                    contentPadding = PaddingValues(top = contentTop, start = 16.dp, end = 16.dp),
+                ) {
+                    item(key = LOGO_SPACER_KEY) {
+                        // hero 高度 + 52 + 40 + 126：滚完这段，背景与 hero 正好全部淡出。
+                        Spacer(Modifier.height(heroHeightDp + 52.dp + HERO_EXTRA_TOP + 126.dp))
+                    }
+                    item(key = "about") {
+                        Box {
+                            // 卡片一开始贴在首屏底部，一滚整块上移 —— SonyPods 的做法。
+                            Spacer(Modifier.fillParentMaxHeight())
+                            Column(
+                                modifier = Modifier.padding(
+                                    bottom = inner.calculateBottomPadding() + 28.dp,
+                                ),
+                            ) {
+                                SmallTitle(
+                                    text = stringResource(R.string.about_001),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    insideMargin = PaddingValues(
+                                        start = 14.dp, top = 14.dp, end = 28.dp, bottom = 6.dp,
+                                    ),
+                                )
+
+                                DeveloperCard(
+                                    onClick = { openUrl(context, AboutLinks.AUTHOR) },
+                                )
+
+                                Spacer(Modifier.height(12.dp))
+
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    ArrowPreference(
+                                        title = stringResource(R.string.about_003),
+                                        summary = stringResource(R.string.about_004),
+                                        endActions = { EndText("GitHub") },
+                                        onClick = { openUrl(context, AboutLinks.REPO) },
+                                    )
+                                    ArrowPreference(
+                                        title = stringResource(R.string.about_005),
+                                        summary = stringResource(R.string.about_006),
+                                        onClick = onOpenCredits,
+                                    )
+                                    ArrowPreference(
+                                        title = stringResource(R.string.about_008),
+                                        summary = stringResource(R.string.about_009),
+                                        endActions = { EndText("GitHub") },
+                                        onClick = { openUrl(context, usageUrl) },
+                                    )
+                                    ArrowPreference(
+                                        title = stringResource(R.string.about_011),
+                                        summary = stringResource(R.string.about_license_link),
+                                        endActions = { EndText("GitHub") },
+                                        onClick = { openUrl(context, AboutLinks.LICENSE) },
+                                    )
+                                }
+
+                                Spacer(Modifier.height(12.dp))
+
+                                Text(
+                                    text = "HyperHand · MIT License",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp),
+                                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // ③ 固定 hero（盖在列表上，逐元素淡出）
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .hyperPressable(onClick = {
-                            openUrl(context, AboutLinks.AUTHOR)
-                        })
-                        .padding(horizontal = HyperDimens.rowPadH, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        // SonyPods: contentTopPadding + HERO_EXTRA_TOP + 52.dp
+                        .padding(top = contentTop + HERO_EXTRA_TOP + 52.dp)
+                        .onSizeChanged { size ->
+                            with(density) { heroHeightDp = size.height.toDp() }
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    DeveloperAvatar(56.dp)
-                    Column(Modifier.padding(start = 14.dp).weight(1f)) {
-                        HyperTextLabel(
-                            text = stringResource(R.string.about_002),
-                            color = colors.title,
-                            size = HyperText.hero,
-                            weight = HyperWeight.medium,
-                            lineHeight = 26.sp,
-                        )
-                        HyperTextLabel(
-                            text = "@zPan2327",
-                            color = colors.summary,
-                            size = HyperText.sum,
-                            lineHeight = 19.sp,
-                            modifier = Modifier.padding(top = 1.dp),
-                        )
-                    }
-                    // SonyPods DeveloperCard 用的是 32sp 的「›」，不是小箭头图标。
+                    HeroLogo(
+                        size = 88.dp,
+                        modifier = Modifier
+                            .then(
+                                if (backdrop != null) {
+                                    Modifier.textureBlur(
+                                        backdrop = backdrop,
+                                        shape = RectangleShape,
+                                        blurRadius = 200f,
+                                        noiseCoefficient = 0f,
+                                        colors = BlurDefaults.blurColors(blendColors = blendColors),
+                                        contentBlendMode = BlendMode.DstIn,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .graphicsLayer {
+                                alpha = 1f - pIcon
+                                scaleX = 1f - pIcon * 0.05f
+                                scaleY = 1f - pIcon * 0.05f
+                            },
+                    )
                     HyperTextLabel(
-                        text = "›",
-                        color = colors.chevron,
-                        size = 32.sp,
-                        lineHeight = 36.sp,
+                        text = "HyperHand",
+                        color = colors.title,
+                        size = 40.sp,
+                        weight = HyperWeight.extraBold,
+                        lineHeight = 48.sp,
+                        modifier = Modifier
+                            .padding(top = 12.dp)
+                            .then(
+                                if (backdrop != null) {
+                                    Modifier.textureBlur(
+                                        backdrop = backdrop,
+                                        shape = RectangleShape,
+                                        blurRadius = 150f,
+                                        noiseCoefficient = 0f,
+                                        colors = BlurDefaults.blurColors(blendColors = blendColors),
+                                        contentBlendMode = BlendMode.DstIn,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .graphicsLayer {
+                                alpha = 1f - pWord
+                                scaleX = 1f - pWord * 0.05f
+                                scaleY = 1f - pWord * 0.05f
+                            },
+                    )
+                    HyperTextLabel(
+                        text = versionLabel(context),
+                        color = colors.summary,
+                        size = HyperText.sum,
+                        lineHeight = 19.sp,
+                        modifier = Modifier
+                            .padding(top = 5.dp)
+                            .graphicsLayer {
+                                alpha = 1f - pVersion
+                                scaleX = 1f - pVersion * 0.05f
+                                scaleY = 1f - pVersion * 0.05f
+                            },
                     )
                 }
             }
-
-            HyperCardGap()
-
-            // ---------------------------------------------------------- 项目
-            HyperCard(glass = true) {
-                HyperNavRow(
-                    title = stringResource(R.string.about_003),
-                    summary = stringResource(R.string.about_004),
-                    endText = "GitHub",
-                    onClick = { openUrl(context, AboutLinks.REPO) },
-                )
-                HyperNavRow(
-                    title = stringResource(R.string.about_005),
-                    summary = stringResource(R.string.about_006),
-                    onClick = onOpenCredits,
-                )
-                HyperNavRow(
-                    title = stringResource(R.string.about_008),
-                    summary = stringResource(R.string.about_009),
-                    endText = "GitHub",
-                    onClick = { openUrl(context, usageUrl) },
-                )
-                HyperNavRow(
-                    title = stringResource(R.string.about_011),
-                    summary = stringResource(R.string.about_license_link),
-                    endText = "GitHub",
-                    onClick = { openUrl(context, AboutLinks.LICENSE) },
-                )
-            }
-
-            HyperTextLabel(
-                text = "HyperHand · MIT License",
-                color = colors.section,
-                size = HyperText.cap,
-                lineHeight = 17.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 24.dp),
-            )
-
-            // 尾部补白：让可滚动距离至少等于 hero 预算，否则滚到底背景也淡不干净。
-            Spacer(Modifier.height(200.dp))
         }
-        }
+    }
+}
 
-        // ③ 固定 hero（盖在内容上，随滚动整体淡出）
-        Column(
+/** SonyPods 的 `HERO_EXTRA_TOP`。 */
+private val HERO_EXTRA_TOP = 40.dp
+
+/** SonyPods 的 `LOGO_SPACER_KEY`。 */
+private const val LOGO_SPACER_KEY = "logoSpacer"
+
+/** 卡片右侧的灰色文字（SonyPods 的 `onSurfaceVariantActions` + body2）。 */
+@Composable
+private fun EndText(text: String) {
+    Text(
+        text = text,
+        fontSize = MiuixTheme.textStyles.body2.fontSize,
+        color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+    )
+}
+
+/**
+ * 开发者卡 —— SonyPods `DeveloperCard` 的逐行移植：
+ * 头像 56dp（圆形裁剪 + 2dp 白色 0.68 描边）、名称 19sp SemiBold、@id 14sp、
+ * 右侧 32sp 的「›」、整卡可点。
+ */
+@Composable
+private fun DeveloperCard(onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+    ) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = heroTop),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            HeroLogo(
-                size = 88.dp,
-                modifier = Modifier
-                    .then(
-                        if (backdrop != null) {
-                            Modifier.textureBlur(
-                                backdrop = backdrop,
-                                shape = RectangleShape,
-                                blurRadius = 200f,
-                                noiseCoefficient = 0f,
-                                colors = BlurDefaults.blurColors(blendColors = blendColors),
-                                contentBlendMode = BlendMode.DstIn,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .graphicsLayer {
-                        alpha = 1f - pIcon
-                        scaleX = 1f - pIcon * 0.05f
-                        scaleY = 1f - pIcon * 0.05f
-                    },
-            )
-            HyperTextLabel(
-                text = "HyperHand",
-                color = colors.title,
-                size = 40.sp,
-                weight = HyperWeight.extraBold,
-                lineHeight = 48.sp,
-                modifier = Modifier
-                    .padding(top = 12.dp)
-                    .then(
-                        if (backdrop != null) {
-                            Modifier.textureBlur(
-                                backdrop = backdrop,
-                                shape = RectangleShape,
-                                blurRadius = 150f,
-                                noiseCoefficient = 0f,
-                                colors = BlurDefaults.blurColors(blendColors = blendColors),
-                                contentBlendMode = BlendMode.DstIn,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .graphicsLayer {
-                        alpha = 1f - pWord
-                        scaleX = 1f - pWord * 0.05f
-                        scaleY = 1f - pWord * 0.05f
-                    },
-            )
-            HyperTextLabel(
-                text = versionLabel(context),
-                color = colors.summary,
-                size = HyperText.sum,
-                lineHeight = 19.sp,
-                modifier = Modifier
-                    .padding(top = 5.dp)
-                    .graphicsLayer {
-                        alpha = 1f - pVersion
-                        scaleX = 1f - pVersion * 0.05f
-                        scaleY = 1f - pVersion * 0.05f
-                    },
+            DeveloperAvatar(56.dp)
+            Column(Modifier.padding(start = 14.dp)) {
+                Text(
+                    text = stringResource(R.string.about_002),
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "@zPan2327",
+                    modifier = Modifier.padding(top = 1.dp),
+                    fontSize = 14.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "›",
+                fontSize = 32.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
             )
         }
-
     }
 }
 

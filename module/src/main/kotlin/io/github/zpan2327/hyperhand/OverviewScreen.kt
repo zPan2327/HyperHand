@@ -1,58 +1,59 @@
 package io.github.zpan2327.hyperhand
 
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /**
- * 「概览」页 —— 版式逐条复刻 `OverviewPage.java`：
+ * 「概览」页 —— **1:1 复刻 SonyPods 的 `HomePage.kt`**
+ * （Mercury000/SonyPods，`app/src/main/java/dev/sonypods/ui/pages/HomePage.kt`）。
+ *
+ * 结构与它逐行对应：
  *
  * ```
- * 状态网格（高 = 可用宽 / 2）
- *   ├─ 状态卡 weight 1（MIUIX Card + Tilt，右下角压着 96dp 图标）
- *   └─ Column(12dp)：两张 StatCard 各 weight 1
- * 系统信息：分组标题 + 一张卡（7 条 InfoText）
- * foot：13sp 居中、section 色
+ * LazyColumn(contentPadding = 12dp, verticalArrangement = spacedBy(12dp))
+ *   ├─ item  StatusGrid   —— 窄屏：左 1:1 状态卡 + 右列 2 张统计卡（各 weight 1）
+ *   │              宽屏（≥600dp）：三张卡横排，高 112dp
+ *   ├─ item  SmallTitle("系统信息")
+ *   └─ item  InfoCard(systemInfo)
  * ```
  *
- * 与旧实现的差异只有一处：状态不再由页面自己去 `MainActivity` 现算，而是
- * [OverviewViewModel] 的 `StateFlow` 推过来 —— 页面不持有任何可变字段。
- *
- * 顶栏是**页面的一部分**（叠在内容之上、随页平移），与旧版 `PageHost` 的结构一致：
- * 横滑时两页各自带着自己的顶栏一起滑过去，不会出现「一条顶栏按浮点页位画两页标题」的中间态。
+ * 组件全部是 miuix 原生：`Card` / `CardDefaults.defaultColors` / `PressFeedbackType.Tilt`
+ * / `SmallTitle` / `Text` / `MiuixTheme.textStyles`。页面里没有手绘控件。
  */
 @Composable
 fun OverviewPage(
@@ -62,209 +63,185 @@ fun OverviewPage(
     onOpenSettings: () -> Unit,
     onRestart: (() -> Unit)? = null,
 ) {
-    val density = LocalDensity.current
-    val scroll = rememberScrollState()
-
-    // 折叠进度：滚过 76dp 就完全折叠（原 TopBar.headerBlockHeight() 用的就是这个值，
-    // 不是「52 标题条 + 76 大标题块」的 128dp）。
-    val headerPx = with(density) { HyperDimens.headerBlock.toPx() }
-    val collapse by remember {
-        derivedStateOf { (scroll.value / headerPx).coerceIn(0f, 1f) }
-    }
-
-    // MIUIX 的折叠行为：页面把手势接到顶栏的 nestedScrollConnection 上。
+    val scroll = rememberLazyListState()
     val behavior = MiuixScrollBehavior(rememberTopAppBarState())
+    val density = LocalDensity.current
+
+    // 折叠进度：滚过 76dp 算完全折叠（原 TopBar.headerBlockHeight()）。
+    val headerPx = with(density) { 76.dp.toPx() }
+    val collapse by remember {
+        derivedStateOf {
+            when {
+                scroll.firstVisibleItemIndex > 0 -> 1f
+                else -> (scroll.firstVisibleItemScrollOffset / headerPx).coerceIn(0f, 1f)
+            }
+        }
+    }
 
     HyperScaffold(
         title = stringResource(R.string.main_001),
         collapse = collapse,
         actionIcon = if (onRestart != null) Icons.RESTART else -1,
         onAction = onRestart,
+        titleAlwaysVisible = true,
         scrollBehavior = behavior,
     ) { inner ->
-        Box(Modifier.fillMaxSize()) {
-            OverviewContent(
-                state = state,
-                scrollState = scroll,
-                scrollBehavior = behavior,
-                contentPadding = PaddingValues(
-                    // 大标题现在是内容的一部分（见 HyperLargeTitle 的注释），
-                    // 所以顶部预留 = 顶栏高度 + 大标题块高度。
-                    top = inner.calculateTopPadding() + HyperDimens.headerBlock,
-                    bottom = inner.calculateBottomPadding() + 106.dp,
-                ),
-                onOpenSettings = onOpenSettings,
-            )
-            HyperLargeTitle(
-                title = stringResource(R.string.main_001),
-                subtitle = "",
-                collapse = collapse,
-                topPadding = inner.calculateTopPadding(),
-            )
-        }
-    }
-}
+        LazyColumn(
+            state = scroll,
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(behavior.nestedScrollConnection),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                // SonyPods: contentPadding.calculateTopPadding() + 12.dp
+                top = inner.calculateTopPadding() + 12.dp,
+                end = 12.dp,
+                bottom = inner.calculateBottomPadding() + 16.dp + 96.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item { StatusGrid(state = state, onOpenSettings = onOpenSettings) }
 
-@Composable
-private fun OverviewContent(
-    state: OverviewUiState,
-    scrollState: ScrollState,
-    scrollBehavior: ScrollBehavior,
-    contentPadding: PaddingValues,
-    onOpenSettings: () -> Unit,
-) {
-    val colors = hyperColors
+            item {
+                SmallTitle(
+                    text = stringResource(R.string.ov_005),
+                    modifier = Modifier.fillMaxWidth(),
+                    insideMargin = PaddingValues(start = 14.dp, top = 14.dp, end = 28.dp, bottom = 6.dp),
+                )
+            }
 
-    HyperPage(
-        scrollState = scrollState,
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentPadding = contentPadding,
-    ) {
-        StatusGrid(state = state, colors = colors, onOpenSettings = onOpenSettings)
+            item { InfoCard(state = state) }
 
-        HyperSectionTitle(stringResource(R.string.ov_005))
-
-        HyperCard {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-            ) {
-                HyperInfoText(stringResource(R.string.ov_006), state.device.model)
-                HyperInfoText(stringResource(R.string.ov_007), state.device.os)
-                HyperInfoText(stringResource(R.string.ov_008), state.device.build)
-                HyperInfoText(stringResource(R.string.ov_009), state.device.screen)
-                HyperInfoText(stringResource(R.string.ov_010), state.device.moduleVersion)
-                HyperInfoText(stringResource(R.string.ov_011), stringResource(R.string.ov_012))
-                HyperInfoText(
-                    label = stringResource(R.string.ov_013),
-                    value = state.device.installTime,
-                    gapAfter = false,
+            item {
+                Text(
+                    text = stringResource(R.string.ov_014),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    textAlign = TextAlign.Center,
                 )
             }
         }
-
-        HyperTextLabel(
-            text = stringResource(R.string.ov_014),
-            color = colors.section,
-            size = HyperText.cap,
-            lineHeight = 17.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 20.dp, bottom = 8.dp),
-        )
     }
 }
 
 /**
- * 状态网格：左状态卡（正方形）+ 右侧两张统计卡。
- *
- * 方块边长 = (可用宽 - 12dp) / 2，与旧实现 `(screenWidth - pad*2 - CARD_GAP) / 2`
- * 是同一个式子（`BoxWithConstraints` 的 maxWidth 已减去页面左右边距）。
+ * 状态网格 —— 与 SonyPods 的 `StatusGrid` 一致：
+ * `maxWidth >= 600.dp` 时三卡横排（高 112dp），否则左 1:1 状态卡 + 右列两张。
  */
 @Composable
 private fun StatusGrid(
     state: OverviewUiState,
-    colors: HyperColors,
     onOpenSettings: () -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val side = (maxWidth - HyperDimens.cardGap) / 2
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(side),
-        ) {
-            HeroCard(
-                status = state.status,
-                colors = colors,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
-            Spacer(Modifier.width(HyperDimens.cardGap))
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
+        if (maxWidth >= 600.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                StatusCard(status = state.status, modifier = Modifier.weight(1f).height(112.dp))
                 StatCard(
-                    label = stringResource(R.string.ov_001),
-                    enabled = state.enabled,
-                    colors = colors,
+                    title = stringResource(R.string.ov_001),
+                    value = stringResource(if (state.enabled) R.string.ov_003 else R.string.ov_004),
+                    modifier = Modifier.weight(1f).height(112.dp),
                     onClick = onOpenSettings,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
                 )
-                Spacer(Modifier.height(HyperDimens.cardGap))
                 StatCard(
-                    label = stringResource(R.string.ov_002),
-                    enabled = state.slideEnabled,
-                    colors = colors,
+                    title = stringResource(R.string.ov_002),
+                    value = stringResource(if (state.slideEnabled) R.string.ov_003 else R.string.ov_004),
+                    modifier = Modifier.weight(1f).height(112.dp),
                     onClick = onOpenSettings,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
                 )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatusCard(status = state.status, modifier = Modifier.weight(1f).aspectRatio(1f))
+                Column(
+                    modifier = Modifier.weight(1f).aspectRatio(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    StatCard(
+                        title = stringResource(R.string.ov_001),
+                        value = stringResource(if (state.enabled) R.string.ov_003 else R.string.ov_004),
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenSettings,
+                    )
+                    StatCard(
+                        title = stringResource(R.string.ov_002),
+                        value = stringResource(if (state.slideEnabled) R.string.ov_003 else R.string.ov_004),
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenSettings,
+                    )
+                }
             }
         }
     }
 }
 
-/** 状态卡的配色 / 文案（对应旧 `OverviewPage.applyHero()`，逐值一致）。 */
-private class HeroLook(
+/** 三种状态配色 —— 逐值取自 SonyPods 的 `StatusCard`（active / timeout / inactive）。 */
+private class StatusLook(
     val bg: Color,
-    val icon: Color,
-    val summary: Color,
+    val accent: Color,
     val title: Int,
     val summaryText: Int,
+    val summaryColor: Color,
 )
 
-private fun heroLook(status: Int, colors: HyperColors): HeroLook = if (status == 2) {
-    HeroLook(
-        bg = if (colors.night) Color(0xFF16301F) else Color(0xFFDFFAE4),
-        icon = (if (colors.night) Color(0xFF5BD07E) else Color(0xFF36D167)).withAlpha(0.78f),
-        summary = (if (colors.night) Color(0xFFB8E8C5) else Color(0xFF2F3A32)).withAlpha(0.78f),
+private fun statusLook(status: Int): StatusLook = when (status) {
+    2 -> StatusLook(
+        bg = Color(0xFFDFFAE4),
+        accent = Color(0xFF36D167),
         title = R.string.ov_016,
         summaryText = R.string.ov_017,
+        summaryColor = Color(0xFF2F3A32).copy(alpha = 0.78f),
     )
-} else {
-    HeroLook(
-        bg = if (colors.night) Color(0xFF3A201E) else Color(0xFFFFE5E3),
-        icon = (if (colors.night) Color(0xFFFF8A82) else Color(0xFFFF5A52)).withAlpha(0.78f),
-        summary = if (colors.night) Color(0xFFFF8A82) else Color(0xFFFF5A52),
+    1 -> StatusLook(
+        bg = Color(0xFFFFF0D7),
+        accent = Color(0xFFFF9F0A),
         title = R.string.ov_018,
-        summaryText = if (status == 0) R.string.ov_019 else R.string.ov_020,
+        summaryText = R.string.ov_020,
+        summaryColor = Color(0xFFFF9F0A),
+    )
+    else -> StatusLook(
+        bg = Color(0xFFFFE5E3),
+        accent = Color(0xFFFF5A52),
+        title = R.string.ov_018,
+        summaryText = R.string.ov_019,
+        summaryColor = Color(0xFFFF5A52),
     )
 }
 
 /**
- * 状态卡：真正的 MIUIX [Card]（`pressFeedbackType = Tilt`、`showIndication = true`），
- * 倾斜 / 高亮 / 回正全部由库实现 —— 与旧 `StatusCardHost` 是同一个组件、同一组参数，
- * 只是不再需要 `AbstractComposeView` 桥和 `AndroidView` 塞图标。
+ * 状态卡 —— SonyPods `StatusCard` 的逐行移植：
  *
- * 图标右下角溢出：96dp、`BottomEnd` 对齐、向右下各推 22 / 24dp（旧版用负 margin）。
+ * ```kotlin
+ * Card(colors = CardDefaults.defaultColors(color = statusBackground),
+ *      pressFeedbackType = PressFeedbackType.Tilt, showIndication = true) {
+ *     Box(Modifier.fillMaxSize()) {
+ *         Box(Modifier.fillMaxSize().offset(34.dp, 38.dp), Alignment.BottomEnd) {
+ *             Icon(Modifier.size(136.dp), tint = statusColor.copy(alpha = 0.78f))
+ *         }
+ *         Column(Modifier.fillMaxSize().padding(16.dp)) { 20sp 标题; 14sp 摘要 }
+ *     }
+ * }
+ * ```
+ *
+ * 图标 136dp、偏移 34 / 38dp 都是 SonyPods 的原值（不是之前那套 96 / 22 / 24）。
  */
 @Composable
-private fun HeroCard(
+private fun StatusCard(
     status: Int,
-    colors: HyperColors,
     modifier: Modifier = Modifier,
 ) {
-    val look = heroLook(status, colors)
-
-    // 结构与 SonyPods 的 StatusCard 完全一致（`HomePage.kt`）：
-    //
-    //     Card { Box(fillMaxSize) {
-    //         Box(fillMaxSize().offset(x, y), contentAlignment = BottomEnd) { Icon(96.dp) }
-    //         Column { 标题 / 摘要 }
-    //     } }
-    //
-    // 内层 Box **偏移后仍留在 Card 里**：图标按 22 / 24dp 向右下探出，被 Card 的圆角
-    // 边界裁掉 —— 这就是参考实现的样子（图标是卡片的装饰，不是压在页面上的贴纸）。
-    // 之前放到 Card 外面，图标会溢出到相邻卡片和页面底色上，且按压缩放时不跟着倾斜。
+    val look = statusLook(status)
     Card(
         modifier = modifier,
         colors = CardDefaults.defaultColors(color = look.bg),
@@ -275,31 +252,28 @@ private fun HeroCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .offset(x = 22.dp, y = 24.dp),
+                    .offset(x = 34.dp, y = 38.dp),
                 contentAlignment = Alignment.BottomEnd,
             ) {
-                HyperIcon(kind = Icons.HAND, size = 96.dp, tint = look.icon)
+                HyperIcon(kind = Icons.HAND, size = 136.dp, tint = look.accent.copy(alpha = 0.78f))
             }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(16.dp),
             ) {
-                HyperTextLabel(
+                Text(
                     text = stringResource(look.title),
-                    color = colors.title,
-                    size = 20.sp,
-                    weight = HyperWeight.bold,
-                    lineHeight = 26.sp,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF101010),
                 )
-                HyperTextLabel(
+                Text(
                     text = stringResource(look.summaryText),
-                    color = look.summary,
-                    size = HyperText.sum,
-                    weight = HyperWeight.medium,
-                    lineHeight = 19.sp,
                     modifier = Modifier.padding(top = 2.dp),
-                    maxLines = 2,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = look.summaryColor,
                 )
             }
         }
@@ -307,43 +281,78 @@ private fun HeroCard(
 }
 
 /**
- * SonyPods StatCard：标签 13sp Medium + 数值 24sp Bold，内边距 14dp，可点 → 设置页。
- * 对应旧 `OverviewPage.statCard()` + `Ui.clickableCard`（按压缩到 0.965）。
+ * 统计卡 —— SonyPods `StatCard`：13sp / 24sp，内边距 14dp，整卡可点（`Card(onClick)`）。
+ * 之前这里是 `Box + hyperPressable` 自造的按压缩放，现在换回 miuix 的 `Card` + Tilt。
  */
 @Composable
 private fun StatCard(
-    label: String,
-    enabled: Boolean,
-    colors: HyperColors,
-    onClick: () -> Unit,
+    title: String,
+    value: String,
     modifier: Modifier = Modifier,
+    onClick: () -> Unit,
 ) {
-    Box(
-        modifier = modifier
-            .hyperPressable(onClick = onClick, pressScale = 0.965f, shape = HyperShapes.card)
-            .background(colors.card, HyperShapes.card),
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        pressFeedbackType = PressFeedbackType.Tilt,
+        showIndication = true,
+        onClick = onClick,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(14.dp),
+            horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.Center,
         ) {
-            HyperTextLabel(
-                text = label,
-                color = colors.summary,
-                size = 13.sp,
-                weight = HyperWeight.medium,
-                lineHeight = 17.sp,
+            Text(
+                text = title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
-            HyperTextLabel(
-                text = stringResource(if (enabled) R.string.ov_003 else R.string.ov_004),
-                color = colors.title,
-                size = HyperText.stat,
-                weight = HyperWeight.bold,
-                lineHeight = 30.sp,
+            Text(
+                text = value,
                 modifier = Modifier.padding(top = 2.dp),
+                fontSize = 24.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface,
             )
         }
     }
+}
+
+/** 系统信息卡 —— SonyPods `InfoCard` + `InfoText` 的逐行移植。 */
+@Composable
+private fun InfoCard(state: OverviewUiState) {
+    Card {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            InfoText(stringResource(R.string.ov_006), state.device.model)
+            InfoText(stringResource(R.string.ov_007), state.device.os)
+            InfoText(stringResource(R.string.ov_008), state.device.build)
+            InfoText(stringResource(R.string.ov_009), state.device.screen)
+            InfoText(stringResource(R.string.ov_010), state.device.moduleVersion)
+            InfoText(stringResource(R.string.ov_011), stringResource(R.string.ov_012))
+            InfoText(
+                title = stringResource(R.string.ov_013),
+                content = state.device.installTime,
+                bottomPadding = 0.dp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoText(title: String, content: String, bottomPadding: Dp = 24.dp) {
+    Text(
+        text = title,
+        fontSize = MiuixTheme.textStyles.headline1.fontSize,
+        fontWeight = FontWeight.Medium,
+        color = MiuixTheme.colorScheme.onSurface,
+    )
+    Text(
+        text = content,
+        modifier = Modifier.padding(top = 2.dp, bottom = bottomPadding),
+        fontSize = MiuixTheme.textStyles.body2.fontSize,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+    )
 }

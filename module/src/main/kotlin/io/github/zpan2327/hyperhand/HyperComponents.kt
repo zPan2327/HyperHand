@@ -300,24 +300,12 @@ fun HyperSwitch(
     val offColor = if (colors.night) Color(0xFF505050) else Color(0xFFE6E6E6)
     val trackColor = lerp(offColor, colors.primary, track.value.coerceIn(0f, 1f))
 
+    // **开关本体不处理点击**：整行已经可点，若这里再 `detectTapGestures`，
+    // 一次点击会同时命中子（开关）与父（行）→ 切换两次 → 值回到原样，
+    // 表现就是「点开关没反应，点行才有用」。miuix 的 `SwitchPreference`
+    // 也是「整行一个 clickable，开关只是画出来的」。
     Canvas(
-        modifier = modifier
-            .size(49.dp, 28.dp)
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                detectTapGestures(
-                    onPress = {
-                        press.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 987f))
-                        tryAwaitRelease()
-                        press.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 987f))
-                    },
-                    onTap = {
-                        // 澎湃 OS 的 SWITCH 效果：一记短促的"嗒"，不是转子嗡鸣。
-                        Haptics.get(context).toggle()
-                        onCheckedChange(!checked)
-                    },
-                )
-            },
+        modifier = modifier.size(49.dp, 28.dp),
     ) {
         val w = size.width
         val h = size.height
@@ -355,12 +343,15 @@ fun HyperSwitchRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val context = LocalContext.current
     HyperRowShell(
         modifier = modifier.hyperPressable(
             // 整行可点：miuix 的 `SwitchPreference` 就是整行切换。
-            // 之前只有 49×28dp 的开关本身能点，实测在真机上「点行没反应」——
-            // 开关自己的 pointerInput 会消费事件，所以两者不会重复触发。
-            onClick = { onCheckedChange(!checked) },
+            // 开关本体不再单独处理点击（见 HyperSwitch 里的注释）。
+            onClick = {
+                Haptics.get(context).toggle()
+                onCheckedChange(!checked)
+            },
             enabled = enabled,
             pressScale = null,
         ),

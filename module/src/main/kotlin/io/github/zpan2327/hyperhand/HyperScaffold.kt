@@ -53,10 +53,14 @@ import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 fun HyperScaffold(
     title: String,
     collapse: Float,
+    subtitle: String = "",
     modifier: Modifier = Modifier,
     actionIcon: Int = -1,
     onAction: (() -> Unit)? = null,
     plain: Boolean = false,
+    // 页面没有大标题时（SonyPods 的 Home / Settings），条体标题要常显；
+    // 关于页由 hero 承担名称，标题随滚动淡入。
+    titleAlwaysVisible: Boolean = false,
     containerColor: Color? = null,
     scrollBehavior: ScrollBehavior = MiuixScrollBehavior(rememberTopAppBarState()),
     content: @Composable (PaddingValues) -> Unit,
@@ -71,7 +75,7 @@ fun HyperScaffold(
         (t / 0.12f).coerceIn(0f, 1f)
     }
     val barAlpha = if (plain) solid else solid * 0.90f
-    val titleAlpha = ((t - 0.35f) / 0.65f).coerceIn(0f, 1f)
+    val titleAlpha = if (titleAlwaysVisible) 1f else ((t - 0.35f) / 0.65f).coerceIn(0f, 1f)
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -176,6 +180,44 @@ fun PlaceholderPage(
                 size = HyperText.sum,
                 lineHeight = 19.sp,
                 modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 页面内容里的**大标题**（32sp + 副标题），随内容一起滚走 —— SonyPods 的交互。
+ *
+ * 与上一版的区别：上一版把它钉在顶栏下方、靠 alpha 淡出（旧 `TopBar` 的做法），
+ * 看起来「顶栏一直没变」。现在它和卡片一样参与滚动，滚过顶栏后自然消失，
+ * 顶栏在同一时间化成底色并显示居中标题 —— 这是 miuix example / SonyPods 的节奏。
+ */
+@Composable
+fun HyperPageTitle(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = hyperColors
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = HyperDimens.titlePad, top = 8.dp, bottom = 14.dp),
+    ) {
+        HyperTextLabel(
+            text = title,
+            color = colors.title,
+            size = HyperText.display,
+            weight = HyperWeight.regular,
+            lineHeight = 40.sp,
+        )
+        if (subtitle.isNotEmpty()) {
+            HyperTextLabel(
+                text = subtitle,
+                color = colors.summary,
+                size = HyperText.sum,
+                lineHeight = 19.sp,
+                modifier = Modifier.padding(top = 6.dp),
             )
         }
     }

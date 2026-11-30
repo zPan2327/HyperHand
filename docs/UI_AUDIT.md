@@ -1,0 +1,242 @@
+# 阶段 1 · 源码审计（HyperHand UI 迁移）
+
+> 审计基线：3.4.8 / versionCode 30408，对应 GitHub `main` 最新提交 `f225c0f Release 3.4.8`（2026-11-29）。
+> 全部结论来自**实际源码阅读**，不以 README 或历史文档为据。凡与 README 不一致处，以源码为准并单独标注。
+
+---
+
+## 1. 页面清单与真实实现方式
+
+| # | 页面 / 组件 | 文件 | 行数 | 实现方式 | 证据 |
+|---|---|---|---|---|---|
+| 1 | 应用外壳（三页 + 折叠标题栏 + 悬浮底栏） | `module/.../MainActivity.java` | 1272 | **原生 View**（`FrameLayout` + `ComponentActivity.setContentView`） | `setContentView(buildShell())` :185 |
+| 2 | 概览页 | `module/.../OverviewPage.java` | 257 | **原生 View**（`LinearLayout` / `FrameLayout` / `TextView`） | `Ui.page()` + `page.column.addView` |
+| 2a | └ 状态卡（模块已激活） | `glass/.../dialogs/StatusCardHost.kt` | ~150 | **Compose**（`AbstractComposeView` 桥 + miuix `Card` Tilt） | `OverviewPage.statusCard()` 里 `new StatusCardHost(c)` |
+| 3 | 设置页 | `module/.../SettingsPage.java` | 950 | **原生 View**，约 60 个配置项 | `page.add(Ui.section(...))` |
+| 3a | └ 下拉选择浮层 | `glass/.../dialogs/MiuixDropdownHost.kt` | — | **Compose** 桥（miuix `OverlayDropdownPopup`） | `Ui.choiceDropdown` → `MainActivity.showDropdown` |
+| 3b | └ 数值滚轮选择 | `glass/.../dialogs/MiuixNumberPickerHost.kt` | — | **Compose** 桥（miuix `OverlayDialog` + 自复制 `LocalNumberPicker`） | `Ui.numericPicker` → `showNumberPicker` |
+| 3c | └ 重启作用域对话框 | `glass/.../dialogs/RestartScopeDialogHost.kt` | — | **Compose** 桥（miuix `OverlayDialog`） | `dialogHost.show(...)` |
+| 3d | └ 长文本信息框 | `glass/.../dialogs/InfoDialogHost.kt` | — | **Compose** 桥 | `Ui.infoDialog` → `showInfoDialog` |
+| 4 | 关于页 | `module/.../AboutPage.java` | 858 | **原生 View** + 自绘渐变/玻璃字/水印 | `AboutPage.Root extends FrameLayout` :89 |
+| 5 | 折叠标题栏（每页一条） | `module/.../TopBar.java` | 381 | **原生 View 自绘**（`Canvas` + `RenderNode`/`RenderEffect` 模糊） | `canvas.drawRenderNode(blurNode)` :288 |
+| 6 | 横滑分页 | `module/.../PagePager.java` | 525 | **原生 ViewGroup 自写**（临界阻尼弹簧） | `computeScroll()` :436 |
+| 7 | 悬浮液态玻璃底栏 | `glass/.../glass/HyperGlassBarView.kt` | ~250 | **Compose** 内容 + `AbstractComposeView` 桥 | `class HyperGlassBarView : AbstractComposeView` :40 |
+| 7a | └ 玻璃渲染本体 | `glass/.../liquidglass/*.kt`（8 个文件） | ~1700 | **Compose + AGSL**（已成熟，勿重写） | `IosLiquidGlassNavigationBar`（internal） |
+| 7b | └ 普通 View 采样器 | `glass/.../glass/ViewBackdrop.kt` | 172 | **Compose `Backdrop` 接口的自定义实现**（把 View 渲染进位图） | `class ViewBackdrop : Backdrop` :35 |
+| 8 | 关于页「引用」二级页 | `glass/.../credits/CreditsActivity.kt` | — | **纯 Compose**（`setContent`） | — |
+| 9 | 按键映射首页 | `glass/.../smartkey/SmartKeyActivity.kt` | — | **纯 Compose + Miuix** | 继承 `SkActivity` |
+| 10 | 规则状态页 | `glass/.../smartkey/SkStatusActivity.kt` | — | **纯 Compose + Miuix** | 同上 |
+| 11 | 规则编辑页 | `glass/.../smartkey/SkEditRuleActivity.kt` | 224 | **纯 Compose + Miuix** | 同上 |
+| 12 | 应用选择器 | `glass/.../smartkey/SkAppPickerActivity.kt` | — | **纯 Compose + Miuix** | 同上 |
+| 13 | 条件选择器 | `glass/.../smartkey/SkConditionPickerActivity.kt` | — | **纯 Compose + Miuix** | 同上 |
+| 14 | 按键自检（无界面） | `module/.../smartkey/SkSelfTestActivity.java` | — | 无 UI，只打 logcat | `finish()` 立即结束 |
+
+**结论（与 README 的差异）**
+
+README 写的是「设置页与主页是原生 View，智能按键映射的各页面用 Compose + Miuix，两者都通过原生 Activity 承载」—— 这条**准确但不完整**：它没提**液态玻璃底栏本身已经是 Compose**，也没提 5 个 `*Host.kt` 桥接层和状态卡已经是 Compose。
+即：项目现状是 **「Compose 岛 + 原生 View 主体」**，而不是「原生项目」或「Compose 项目」。
+`SkActivity` 的注释说明按键映射各页被刻意做成**独立 Activity**，为的是拿到系统窗口转场动画 —— 这个结构在迁移后必须保留，不要合并成单 Activity 内的 NavHost（会丢掉逐帧一致的转场）。
+
+---
+
+## 2. 已有 Compose 组件清单（可直接复用）
+
+| 组件 | 位置 | 复用方式 |
+|---|---|---|
+| 液态玻璃底栏 | `liquidglass/LiquidGlassNavigationBar.kt` 的 `IosLiquidGlassNavigationBar`（internal） | 提升可见性 → 直接 Composable 调用，去掉 `HyperGlassBarView` 桥 |
+| 透镜/折射/色散 | `liquidglass/Lens.kt`、`Vibrancy.kt`、`InnerShadow.kt`、`InteractiveHighlight.kt` | **原样保留**，不改一行 |
+| 阻尼拖拽动画 | `liquidglass/DampedDragAnimation.kt` | 原样保留 |
+| Backdrop 合成 | `liquidglass/CombinedBackdrop.kt` | 原样保留 |
+| 玻璃栏 View 桥 | `glass/HyperGlassBarView.kt` | 迁移后删除（其 API 语义平移到 Composable 参数） |
+| Compose `Backdrop` 采样（普通 View） | `glass/ViewBackdrop.kt` | 全 Compose 后由 miuix `LayerBackdrop` 取代（见 §5） |
+| 按键映射 UI 组件 | `smartkey/ui/SkRows.kt`(705)、`UiHelpers.kt`(323)、`SkHaptics.kt`、`ConditionPicker.kt` | **直接复用**：`SkSectionTitle`、`SkRows` 已是 miuix 规范的通用行组件 |
+| 按键映射页面 | `smartkey/ui/HomeScreen.kt`(378)、`EditRuleScreen.kt`(396)、`AppPickerScreen.kt`(338)、`StatusScreen.kt` | **不改**，只调整入口（见 §7） |
+| 按键映射数据层 | `smartkey/data/RuleRepository.kt`(245)、`AppCatalog.kt`(296)、`RuleModel.kt`、`ModuleStatus.kt` | **不改**，作为现有 Repository 直接给 ViewModel 用 |
+| 触感宿主 | `SkHaptics.kt`（`ProvideSkHaptics` / `rememberSkHaptics`） | 扩展到全局，替代 `Ui.ctxHaptic` |
+| Miuix 主题用法范式 | `SkActivity.kt` 的 `setContent { MiuixTheme(...) }` | 作为统一 Theme 的参照写法 |
+
+---
+
+## 3. 需要迁移的 Java View 与 XML
+
+### 3.1 需要重写的 View 类（UI 层，共 ~5000 行）
+
+| 文件 | 行数 | 处置 |
+|---|---|---|
+| `MainActivity.java` | 1272 | 拆为 `MainActivity.kt`（壳）+ `ShellScreen.kt`（pager/topbar/nav）+ `MainViewModel.kt` |
+| `Ui.java` | 1062 | 拆为 `component/*.kt`，删除 |
+| `SettingsPage.java` | 950 | → `SettingsScreen.kt` |
+| `AboutPage.java` | 858 | → `AboutScreen.kt`（渐变/水印/玻璃字用 `Canvas` + `Brush` 重画） |
+| `PagePager.java` | 525 | → `HorizontalPager`，删除 |
+| `MiuixScrollView.java` | 546 | → `overScrollVertical()` / Compose 默认 overscroll，删除 |
+| `GlassBar.java` | 478 | **已废弃**（`MainActivity` 用的是 `HyperGlassBarView`），直接删除 |
+| `MiuixBg.java` / `MiuixCheckbox.java` / `MiuixSlider.java` | 427 / — / — | 删除，改用 miuix 组件或自绘 Composable |
+| `MiuixDialog.java` | — | 删除，改用 miuix `OverlayDialog` |
+| `TopBar.java` | 381 | → `CollapsingTopBar.kt`（`graphicsLayer` + `renderEffect`） |
+| `Theme.java` | 334 | → `HyperTheme.kt`（**色值运行时读 `Theme.colors()`**，见 §6 注） |
+| `Squircle.java` | 180 | → `SquircleShape.kt`（1:1 移植） |
+| `Icons.java` | 315 | → `HyperIcons.kt`（读 `Icons.PATHS` 转 `ImageVector`） |
+| `OverviewPage.java` | 257 | → `OverviewScreen.kt` |
+| `PageHost.java` | ~60 | 内联（Compose 里页与顶栏同属一个 `Box`） |
+
+### 3.2 XML
+
+**没有任何 layout XML**。`res/` 下只有：
+
+```
+module: drawable/ic_launcher_bg.xml, drawable/ic_launcher_fg.xml,
+        mipmap-anydpi-v26/ic_launcher.xml, ic_launcher_round.xml,
+        values/strings.xml, values-en/, values-b+zh+Hant/
+glass:  values/strings.xml, values-en/, values-b+zh+Hant/
+```
+
+`Ui.java` 注释亦确认「构建链只要 javac + aapt2，没有 AndroidX / Compose」。
+→ **迁移不涉及任何 layout XML 改造**，只需把 `values*/strings.xml` 继续用 `stringResource` 读取（三语已齐备）。
+
+---
+
+## 4. `glass` 模块改造方案
+
+### 4.1 底栏：桥 → Composable
+
+现状：`HyperGlassBarView : AbstractComposeView` 把 `IosLiquidGlassNavigationBar` 包成一个 View，
+`MainActivity` 用 `FrameLayout.LayoutParams` 摆它，并通过 7 个 setter 驱动（`select` / `setPagePosition` /
+`setSelectedImmediate` / `setBottomRoom` / `setAccentColor` / `setDarkMode` / `setBackdropSource`）。
+
+改造：
+1. `IosLiquidGlassNavigationBar` 由 `internal` 提升为 module 内可见（或加一个 `HyperGlassNavBar` 公开包装）；
+2. 7 个 setter 全部变成 Composable **参数**：
+   `items` / `selectedIndex` / `onItemClick` / `position`（跟手）/ `bottomPadding`（`bottomRoom`）/ `accent` / `isDark` / `backdrop`；
+3. 删除 `HyperGlassBarView.kt`；
+4. `onContentScrolled()` 这条「强制重画」信号在 Compose 里自然消失 —— 底栏与内容在同一棵树上，
+   内容变化会正常触发 draw 阶段（原实现是因为宿主 `invalidate()` 外层 View、Compose 那张
+   `AndroidComposeView` 仍是脏的干净状态，才需要手动踢一脚）。
+
+**风险**：`LiquidGlassNavigationBar.kt` 里对 `bottomPadding` / 重画信号的注释都提到「嵌入普通 View 时」的特殊处理。
+改纯 Compose 后这些分支应取「Compose 原生」那一侧，但**必须逐条核对**，不能直接把 View 侧参数硬套。
+
+### 4.2 Backdrop：`ViewBackdrop` → `LayerBackdrop`
+
+现状：`ViewBackdrop : Backdrop`，用 `source.draw(softwareCanvas)` 把普通 View 渲染进复用位图，
+再用 `drawImage` 贴到正确偏移。为了不卡，做了 3 层优化（只抓玻璃层而非整屏、同帧多请求共用位图、
+`Choreographer` 下一帧失效），并且踩满了坐标坑（padding translate 方向、downscale 换算、越界透明→黑）。
+
+全 Compose 后：页面内容本身就是 Compose 图层，可以直接用 miuix 的 `LayerBackdrop`
+（`graphicsLayer.record { }` 录制），**真实采样内容、无需位图中转、无 Choreographer 失效**。
+
+**但这一步必须按以下顺序验证，不能想当然替换**：
+1. 先做最小 demo：一屏可滚动列表 + 玻璃胶囊，确认 `LayerBackdrop` 的采样坐标语义
+   （`downscaleFactor`、effects padding、`recordBackdrop` 前的 translate）与 `ViewBackdrop` 的推导一致；
+2. 复测三个已修复的真机问题：**拖动放大时选中项上下冒黑弧线**（`fallbackColor` 铺底那条注释）、
+   **玻璃里出现头顶那行文字的折射**（坐标整体偏一个 padding）、**滚动时玻璃停在上一帧**；
+3. 只有三项都通过才删除 `ViewBackdrop.kt`。
+
+**红线**：绝不允许用「静态模糊位图」或「半透明蒙层」代替采样 —— 折射与色散必须来自真实内容。
+
+### 4.3 无需改动
+
+`Lens` / `Vibrancy` / `InnerShadow` / `InteractiveHighlight` / `DampedDragAnimation` / `CombinedBackdrop` /
+`smartkey/*` / `credits/*` 全部原样保留。
+
+---
+
+## 5. Gradle 依赖改造方案
+
+### 5.1 现状
+
+| 项 | 值 | 处置 |
+|---|---|---|
+| Gradle | 9.7.1（wrapper） | **不动** |
+| AGP | 9.4.1 | **不动** |
+| Kotlin | 2.4.21（由 compose plugin 版本推断） | **不动** |
+| Compose Compiler | `org.jetbrains.kotlin.plugin.compose` 2.4.21 | `:module` 新增应用（已做） |
+| Miuix | `top.yukonga.miuix.kmp:*:0.9.4-rc01`（ui / preference / blur / icons） | **不升级** |
+| compose-bom | `2026.09.00` | 不动 |
+| `:module` → `:glass` | `implementation(project(":glass"))` | 不动 |
+| libxposed | `compileOnly(files("libs/api-102.jar"))` | **不动**（不得进 dex） |
+| lifecycle | 传递依赖已含 `lifecycle-viewmodel` / `runtime-compose`（缓存内可见） | **不新增依赖**，ViewModel 用 `ViewModelProvider` 手动取 |
+
+### 5.2 关键发现：AGP 9 内置 Kotlin 编译
+
+`:glass` 的 `plugins {}` 里**并没有** `org.jetbrains.kotlin.android`，却编译 Kotlin 源码 ——
+说明 AGP 9.4.1 走的是内置 Kotlin 编译（built-in Kotlin）。
+因此 `:module` 只需两处改动（已落地并验证通过）：
+
+```kotlin
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+android {
+    buildFeatures { compose = true }
+}
+```
+
+**不要**再加 `org.jetbrains.kotlin.android`，会与内置 Kotlin 冲突。
+
+### 5.3 必须守住的不变量
+
+`applicationId` / `namespace` / `minSdk 33` / `targetSdk 36` / `versionCode` 推导规则 /
+`module/signing/hyperhand.keystore` 签名 / `META-INF/xposed/*` / `isMinifyEnabled = false` /
+`assembleHyperHand` 产物路径 `module/out/HyperHand.apk` —— **全部不改**。
+
+---
+
+## 6. 迁移风险与回滚
+
+| # | 风险 | 影响 | 对策 |
+|---|---|---|---|
+| 1 | `RuntimeShader` 软件画布崩溃 | miuix squircle / 玻璃着色器抛异常 → 界面崩 | 保留原纪律：**不给滚动容器的直接子 View 关裁剪**（`OverviewPage` 注释记录过） |
+| 2 | 手绘「刻意偏离」被顺手改掉 | 样式肉眼可辨地变 | 迁移清单里固定 5 条偏离（§7.3），逐条核对 |
+| 3 | squircle 被换成 `RoundedCornerShape` | 16dp 以上圆角轮廓变硬 | `SquircleShape` 已按 `1.1 / 0.643` 移植，禁止替换 |
+| 4 | 顶栏模糊录错坐标系 | 模糊层整块透明或偏移 | `TopBar` 里按 `scrollY` 反向平移那段必须原样搬 |
+| 5 | 横滑与纵向滚动抢手势 | 滚不动 / 翻错页 | P2 用 `HorizontalPager` 后重测 1.4 倍方向判据；`PagePager` 注释里有完整的踩坑史 |
+| 6 | 底栏指示器「一帧飞过去卡三帧」 | 切页观感劣化 | 保留 `following` 语义：手势跟手、代码切页交给底栏自己的弹簧 |
+| 7 | insets 顶部取并集 | 内容整体下移 12dp | 顶部只认 `systemBars｜displayCutout`；底部取四个并集 |
+| 8 | 冷启动变慢 | `fast` 首帧 188ms → 预计 +50~100ms | 按需懒初始化；保留 `fast` 变体为分发渠道 |
+| 9 | 状态与真实配置不同步 | 开关显示与实际不符 | 必须保留 `ContentObserver` 盯 `Settings.Global` 真实写入（保存走异步广播，读回是旧值） |
+| 10 | 迁移中途无法真机对照 | 样式跑偏无法发现 | 每阶段保留 `ComposePreviewActivity` 对照页 + Git 回滚点 |
+
+**回滚方案**：每阶段一个 Git 提交；`module/build.gradle.kts` 的两行插件是唯一构建改动，
+删掉即回到「原生 UI + Compose 桥」的 3.4.8 状态；新增 Kotlin 文件全部在
+`module/src/main/kotlin/` 下，删除目录即可完全恢复。
+
+---
+
+## 7. 与规格的两处偏差（已确认，非遗漏）
+
+### 7.1 色值不在 Kotlin 里重抄
+
+`HyperTheme.kt` 的 `hyperColors(context)` **直接读 `Theme.colors(context)`** 的字段，不在 Kotlin 里写死十六进制。
+理由：迁移期两套界面并存，颜色只能有一个真源；否则 `Theme.java` 改一处、Kotlin 没改，就会出现两套样式。
+Java 侧删除后，把 `hyperColors()` 内部换成常量即可，其余代码零改动。
+
+### 7.2 保留 5 条「刻意偏离 miuix」的行为
+
+迁移时**不得**「顺手改正」：
+
+1. 分组标题内边距 **16dp**（miuix 是 14dp）—— 保证内容线在 28dp；
+2. 开关行**只有开关可点**，行标题与空白区不触发（miuix `SwitchPreference` 整行可点）；
+3. 行与行之间**不画分隔线**；
+4. 数值行右侧值**限宽 42% 屏宽**；
+5. `MiuixSlider` 是**修正版**：轨道 4dp / 圆钮 20dp，28dp 只作触摸区（旧实现把 28 当轨道厚度，比例失真）。
+
+---
+
+## 8. 阶段划分（按规格）
+
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| 1 | 源码审计（本文档） | **已完成** |
+| 2 | 基础架构：Compose 编译环境、统一 Theme、组件层、底栏 Composable 化、ViewModel | 进行中 |
+| 3 | 页面迁移：概览 → 设置 → 关于（每页构建 + 真机验证） | 未开始 |
+| 4 | 清理：删 Java View / XML / 桥接层 | 未开始 |
+| 5 | 回归：功能 + 手感 + 主题 + 构建 + 覆盖安装 | 未开始 |
+
+阶段 2 已落地（构建验证通过）：
+
+- `module/build.gradle.kts`：+ compose 插件 + `buildFeatures.compose`；
+- `HyperTheme.kt`：`HyperColors` / `HyperDimens` / `HyperText` / `HyperLineHeight` / `SquircleShape` / `HyperTheme`（内套 `MiuixTheme`）；
+- `HyperIcons.kt`：`ImageVector` 桥（读 `Icons.PATHS`）；
+- `HyperComponents.kt`：Card / SectionTitle / CardSection / RowShell / TwoLine / Switch（自绘三组 miuix 弹簧）/ SwitchRow / ValueRow / ChoiceRow / NavRow / InfoText / Block / HintBlock / 按钮 / Page / `hyperPressable`；
+- `HyperPreviewActivity.kt`：样式对照页（迁移期专用，阶段 4 删除）。

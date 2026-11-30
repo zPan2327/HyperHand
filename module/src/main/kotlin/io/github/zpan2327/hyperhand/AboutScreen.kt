@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.lerp
@@ -43,6 +44,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurBlendMode
+import top.yukonga.miuix.kmp.blur.BlurDefaults
+import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.textureBlur
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -93,17 +101,20 @@ fun AboutScreen(
         }
     }
 
-    // hero 的取色：每 120ms 从背景算法取一次「它背后那块」的颜色。
-    // 背景 5 秒一循环，120ms 一步已经足够平滑，而重组只涉及 hero 的三个元素。
-    var heroTint by remember { mutableStateOf(washTintAt(0.5f, 0.16f, 0f, colors.night)) }
-    LaunchedEffect(colors.night) {
-        while (true) {
-            heroTint = washTintAt(0.5f, 0.16f, washTime.floatValue, colors.night)
-            delay(120)
+    // hero 的玻璃：和 SonyPods / miuix example 一样，把背景**录进 backdrop**，
+    // 再用 textureBlur + BlendMode.DstIn 让「字形/图标的 alpha」当蒙版去采样它 ——
+    // 这样字形里是背景的模糊纹理，不是纯色。之前那版 CPU 取色已移除。
+    val surface = colors.bg
+    val backdrop = if (isRuntimeShaderSupported()) {
+        rememberLayerBackdrop {
+            drawRect(surface)
+            drawContent()
         }
+    } else {
+        null
     }
-    // 背景本身是浅色，直接把浅色当文字会看不清 —— 往标题色压 45%，保留色相但保证对比度。
-    val heroInk = lerp(heroTint, colors.title, 0.35f)
+    val blendColors = remember(colors.night) { aboutBlendColors(colors.night) }
+
 
     val statusInset = with(density) { statusInsetPx.toDp() }
     // 顶距照抄旧 applyHeroTop()：padding(top = statusInset + 144dp)。
@@ -118,6 +129,11 @@ fun AboutScreen(
     val progress by remember {
         derivedStateOf { (scroll.value / heroBudgetPx).coerceIn(0f, 1f) }
     }
+    // hero 三个元素**分别**淡出（miuix example 的区间：版本号 0.05、字标 0.20、图标 0.35，
+    // 每个跨度 0.15，并带 5% 缩放）。不是整体 alpha —— 那样三样会一起消失。
+    val pVersion = ((progress - 0.05f) / 0.15f).coerceIn(0f, 1f)
+    val pWord = ((progress - 0.20f) / 0.15f).coerceIn(0f, 1f)
+    val pIcon = ((progress - 0.35f) / 0.15f).coerceIn(0f, 1f)
 
     val collapse by remember {
         derivedStateOf {
@@ -137,6 +153,7 @@ fun AboutScreen(
             night = colors.night,
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                 .graphicsLayer { alpha = (1f - progress * 1.15f).coerceIn(0f, 1f) },
         )
 
@@ -235,25 +252,72 @@ fun AboutScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = heroTop)
-                .graphicsLayer { alpha = (1f - progress * 1.6f).coerceIn(0f, 1f) },
+                .padding(top = heroTop),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            AppIconImage(88.dp, tint = heroInk)
+            AppIconImage(
+                size = 88.dp,
+                modifier = Modifier
+                    .then(
+                        if (backdrop != null) {
+                            Modifier.textureBlur(
+                                backdrop = backdrop,
+                                shape = RectangleShape,
+                                blurRadius = 200f,
+                                noiseCoefficient = 0f,
+                                colors = BlurDefaults.blurColors(blendColors = blendColors),
+                                contentBlendMode = BlendMode.DstIn,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .graphicsLayer {
+                        alpha = 1f - pIcon
+                        scaleX = 1f - pIcon * 0.05f
+                        scaleY = 1f - pIcon * 0.05f
+                    },
+            )
             HyperTextLabel(
                 text = "HyperHand",
-                color = heroInk,
+                color = colors.title,
                 size = 40.sp,
                 weight = HyperWeight.extraBold,
                 lineHeight = 48.sp,
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier
+                    .padding(top = 12.dp)
+                    .then(
+                        if (backdrop != null) {
+                            Modifier.textureBlur(
+                                backdrop = backdrop,
+                                shape = RectangleShape,
+                                blurRadius = 150f,
+                                noiseCoefficient = 0f,
+                                colors = BlurDefaults.blurColors(blendColors = blendColors),
+                                contentBlendMode = BlendMode.DstIn,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .graphicsLayer {
+                        alpha = 1f - pWord
+                        scaleX = 1f - pWord * 0.05f
+                        scaleY = 1f - pWord * 0.05f
+                    },
             )
             HyperTextLabel(
                 text = versionLabel(context),
                 color = colors.summary,
                 size = HyperText.sum,
                 lineHeight = 19.sp,
-                modifier = Modifier.padding(top = 5.dp),
+                modifier = Modifier
+                    .padding(top = 5.dp)
+                    .graphicsLayer {
+                        alpha = 1f - pVersion
+                        scaleX = 1f - pVersion * 0.05f
+                        scaleY = 1f - pVersion * 0.05f
+                    },
             )
         }
 
@@ -585,3 +649,24 @@ vec4 main(vec2 fragCoord) {
   return vec4(color.rgb * color.a, color.a);
 }
 """
+
+/**
+ * hero 玻璃的三个调色档，**逐值取自 SonyPods 的 `aboutArtworkBlendColors`**
+ * （它又抄自 miuix example 的 AboutPage）。
+ *
+ * 浅色：ColorBurn(#CC4A4A4A) → LinearLight(#4F4F4F) → Lab(#1AF200)。
+ * 这就是旧版字标呈紫色的原因 —— 不是"把背景色染上去"，而是这套混合模式的结果。
+ */
+private fun aboutBlendColors(dark: Boolean): List<BlendColorEntry> = if (dark) {
+    listOf(
+        BlendColorEntry(Color(0xE6A1A1A1), BlurBlendMode.ColorDodge),
+        BlendColorEntry(Color(0x4DE6E6E6), BlurBlendMode.LinearLight),
+        BlendColorEntry(Color(0xFF1AF500), BlurBlendMode.Lab),
+    )
+} else {
+    listOf(
+        BlendColorEntry(Color(0xCC4A4A4A), BlurBlendMode.ColorBurn),
+        BlendColorEntry(Color(0xFF4F4F4F), BlurBlendMode.LinearLight),
+        BlendColorEntry(Color(0xFF1AF200), BlurBlendMode.Lab),
+    )
+}

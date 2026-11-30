@@ -1,6 +1,12 @@
 package io.github.zpan2327.hyperhand
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -44,6 +50,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import io.github.zpan2327.hyperhand.smartkey.data.RuleRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -89,6 +97,7 @@ fun SettingsScreen(
     statusInsetPx: Int,
     bottomInsetPx: Int,
     onOpenKeyMapping: () -> Unit,
+    onRequestRestart: () -> Unit,
 ) {
     val scroll = rememberScrollState()
     val density = LocalDensity.current
@@ -103,6 +112,8 @@ fun SettingsScreen(
     }
     // MIUIX 的折叠行为：页面把手势接到顶栏的 nestedScrollConnection 上。
     val behavior = MiuixScrollBehavior(rememberTopAppBarState())
+    // 顶栏的模糊背板：录这一页的滚动内容，顶栏用 drawBackdrop + blur 采样。
+    val barBackdrop = rememberLayerBackdrop()
 
     // 高级参数展开态：旧版是 static，跨 Activity 重建保留；rememberSaveable 等价。
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
@@ -114,28 +125,36 @@ fun SettingsScreen(
     var smartKeySummary by remember { mutableStateOf(smartKeySummaryText(context)) }
     var status by remember { mutableStateOf("") }
     var restarting by remember { mutableStateOf(false) }
-    var confirmRestart by remember { mutableStateOf(false) }
 
 
     HyperScaffold(
         title = stringResource(R.string.main_002),
         subtitle = stringResource(R.string.main_004),
         collapse = collapse,
-        titleAlwaysVisible = true,
+        titleAlwaysVisible = false,
+        backdrop = barBackdrop,
         scrollBehavior = behavior,
     ) { inner ->
         Box(Modifier.fillMaxSize()) {
         HyperPage(
             scrollState = scroll,
-            modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
+            modifier = Modifier
+                .nestedScroll(behavior.nestedScrollConnection)
+                .layerBackdrop(barBackdrop),
             contentPadding = PaddingValues(
                 top = inner.calculateTopPadding(),
                 bottom = inner.calculateBottomPadding() + 106.dp,
             ),
         ) {
+            // 大标题：默认左上角大字，向上滚出屏幕后顶栏标题淡入（SonyPods 的交互）。
+            HyperPageHeading(
+                title = stringResource(R.string.main_002),
+                subtitle = stringResource(R.string.main_004),
+            )
+
             // ================================================== 1. 按键映射
             HyperSectionTitle(stringResource(R.string.set_001))
-            HyperCard(modifier = Modifier.animateContentSize(CARD_RESIZE)) {
+            HyperCard {
                 HyperSwitchRow(
                     title = stringResource(R.string.set_002),
                     summary = stringResource(R.string.set_003),
@@ -157,18 +176,32 @@ fun SettingsScreen(
                         }
                     },
                 )
-                if (smartKeyOn) {
-                    HyperNavRow(
-                        title = stringResource(R.string.set_004),
-                        summary = smartKeySummary,
-                        onClick = onOpenKeyMapping,
-                    )
+                AnimatedVisibility(
+                    visible = smartKeyOn,
+                    enter = expandVertically(
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                        expandFrom = Alignment.Top,
+                    ) + fadeIn(animationSpec = tween(160)),
+                    exit = shrinkVertically(
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                        shrinkTowards = Alignment.Top,
+                    ) + fadeOut(animationSpec = tween(120)),
+                ) {
+                    Column {
+
+                        HyperNavRow(
+                            title = stringResource(R.string.set_004),
+                            summary = smartKeySummary,
+                            onClick = onOpenKeyMapping,
+                        )
+                
+                    }
                 }
             }
 
             // ================================================== 2. 单手模式增强
             HyperSectionTitle(stringResource(R.string.set_005))
-            HyperCard(modifier = Modifier.animateContentSize(CARD_RESIZE)) {
+            HyperCard {
                 HyperSwitchRow(
                     title = stringResource(R.string.set_006),
                     summary = stringResource(R.string.set_007),
@@ -176,196 +209,238 @@ fun SettingsScreen(
                     onCheckedChange = { on -> vm.edit { it.copy(enabled = on) } },
                 )
 
-                if (values.enabled) {
-                    // -------------------------------------------- 常用
-                    val modes = remember(context) { Cfg.modeShort(context) }
-                    HyperDropdownRow(
-                        title = stringResource(R.string.set_008),
-                        summary = stringResource(R.string.set_009),
-                        options = modes.toList(),
-                        selectedIndex = values.mode,
-                        onSelect = { vm.applyMode(it) },
-                    )
-                    HyperSwitchRow(
-                        title = stringResource(R.string.set_010),
-                        summary = stringResource(R.string.set_011),
-                        checked = values.blurBg,
-                        onCheckedChange = { on -> vm.edit { it.copy(blurBg = on) } },
-                    )
-                    HyperSwitchRow(
-                        title = stringResource(R.string.set_012),
-                        summary = stringResource(R.string.set_013),
-                        checked = values.topShade,
-                        onCheckedChange = { on -> vm.edit { it.copy(topShade = on) } },
-                    )
-                    HyperSwitchRow(
-                        title = stringResource(R.string.set_014),
-                        summary = stringResource(R.string.set_015),
-                        checked = advancedOpen,
-                        onCheckedChange = { advancedOpen = it },
-                    )
+                AnimatedVisibility(
+                    visible = values.enabled,
+                    enter = expandVertically(
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                        expandFrom = Alignment.Top,
+                    ) + fadeIn(animationSpec = tween(160)),
+                    exit = shrinkVertically(
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                        shrinkTowards = Alignment.Top,
+                    ) + fadeOut(animationSpec = tween(120)),
+                ) {
+                    Column {
 
-                    if (advancedOpen) {
-                        // ------------------------------------------ 识别判定
-                        HyperCardSection(stringResource(R.string.set_016))
-                        HyperSwitchRow(
-                            title = stringResource(R.string.set_017),
-                            summary = stringResource(R.string.set_018),
-                            checked = values.monitorEnabled,
-                            onCheckedChange = { on -> vm.edit { it.copy(monitorEnabled = on) } },
-                        )
-                        NumberRow(stringResource(R.string.set_019), stringResource(R.string.set_020), "dp", values.minDyDp, 0, 0f, 60f, 1f) { v ->
-                            vm.edit { it.copy(minDyDp = v) }
-                        }
-                        NumberRow(stringResource(R.string.set_021), stringResource(R.string.set_022), "dp/s", values.minVelDp, 0, 0f, 800f, 10f) { v ->
-                            vm.edit { it.copy(minVelDp = v) }
-                        }
-                        HyperSwitchRow(
-                            title = stringResource(R.string.set_023),
-                            summary = stringResource(R.string.set_024),
-                            checked = values.slowEnabled,
-                            onCheckedChange = { on -> vm.edit { it.copy(slowEnabled = on) } },
-                        )
-                        NumberRow(stringResource(R.string.set_025), stringResource(R.string.set_026), "dp", values.slowDyDp, 0, 1f, 120f, 1f, values.slowEnabled) { v ->
-                            vm.edit { it.copy(slowDyDp = v) }
-                        }
-                        NumberRow(stringResource(R.string.set_027), stringResource(R.string.set_028), "dp/s", values.minAvgVelDp, 0, 0f, 400f, 5f, values.slowEnabled) { v ->
-                            vm.edit { it.copy(minAvgVelDp = v) }
-                        }
-                        HyperSwitchRow(
-                            title = stringResource(R.string.set_029),
-                            summary = stringResource(R.string.set_030),
-                            checked = values.endBoost,
-                            onCheckedChange = { on -> vm.edit { it.copy(endBoost = on) } },
-                        )
-                        NumberRow(stringResource(R.string.set_031), stringResource(R.string.set_032), "dp", values.endZoneDp, 0, 8f, 80f, 1f, values.endBoost) { v ->
-                            vm.edit { it.copy(endZoneDp = v) }
-                        }
-                        NumberRow(stringResource(R.string.set_033), stringResource(R.string.set_034), "", values.minConfidence, 2, 0.10f, 1.0f, 0.02f) { v ->
-                            vm.edit { it.copy(minConfidence = v) }
-                        }
-
-                        // ------------------------------------------ 触发区
-                        HyperCardSection(stringResource(R.string.set_035))
-                        HyperSwitchRow(
-                            title = stringResource(R.string.set_036),
-                            summary = stringResource(R.string.set_037),
-                            checked = values.zoneRatioMode,
-                            onCheckedChange = { on -> vm.edit { it.copy(zoneRatioMode = on) } },
-                        )
-                        NumberRow(stringResource(R.string.set_038), stringResource(R.string.set_039), "%", values.zoneRatio * 100f, 0, 5f, 30f, 1f, values.zoneRatioMode) { v ->
-                            vm.edit { it.copy(zoneRatio = v / 100f) }
-                        }
-                        // 与「按比例」互斥：开了比例就不按 dp（对应旧 applyEnabledStates 的 !zoneRatioMode）。
-                        NumberRow(stringResource(R.string.set_040), stringResource(R.string.set_041), "dp", values.zoneDp, 0, 20f, 200f, 1f, !values.zoneRatioMode) { v ->
-                            vm.edit { it.copy(zoneDp = v) }
-                        }
-                        NumberRow(stringResource(R.string.set_042), stringResource(R.string.set_043), "%", values.widthRatio * 100f, 0, 20f, 100f, 5f) { v ->
-                            vm.edit { it.copy(widthRatio = v / 100f) }
-                        }
-                        NumberRow(stringResource(R.string.set_044), stringResource(R.string.set_045), "%", values.zoneBias * 100f, 0, -40f, 40f, 5f) { v ->
-                            vm.edit { it.copy(zoneBias = v / 100f) }
-                        }
-
-                        // ------------------------------------------ 外观与动效
-                        HyperCardSection(stringResource(R.string.set_046))
-                        NumberRow(stringResource(R.string.set_047), stringResource(R.string.set_048), "dp", values.blurRadiusDp, 0, 0f, 60f, 1f, values.blurBg) { v ->
-                            vm.edit { it.copy(blurRadiusDp = v) }
-                        }
-                        NumberRow(stringResource(R.string.set_049), stringResource(R.string.set_050), "%", values.blurDim, 0, 0f, 60f, 1f, values.blurBg) { v ->
-                            vm.edit { it.copy(blurDim = v) }
-                        }
-                        val curves = remember(context) { Cfg.animCurveShort(context) }
+                        // -------------------------------------------- 常用
+                        val modes = remember(context) { Cfg.modeShort(context) }
                         HyperDropdownRow(
-                            title = stringResource(R.string.set_051),
-                            summary = stringResource(R.string.set_052),
-                            options = curves.toList(),
-                            selectedIndex = values.animCurve,
-                            onSelect = { picked ->
-                                vm.edit { it.copy(animCurve = picked) }
-                                vm.commitAnimNow()
-                            },
+                            title = stringResource(R.string.set_008),
+                            summary = stringResource(R.string.set_009),
+                            options = modes.toList(),
+                            selectedIndex = values.mode,
+                            onSelect = { vm.applyMode(it) },
                         )
-                        NumberRow(stringResource(R.string.set_053), stringResource(R.string.set_054), "×", values.animScale, 2, 0.60f, 2.00f, 0.05f) { v ->
-                            vm.edit { it.copy(animScale = v) }
-                            vm.commitAnimNow()
-                        }
+                        HyperSwitchRow(
+                            title = stringResource(R.string.set_010),
+                            summary = stringResource(R.string.set_011),
+                            checked = values.blurBg,
+                            onCheckedChange = { on -> vm.edit { it.copy(blurBg = on) } },
+                        )
+                        HyperSwitchRow(
+                            title = stringResource(R.string.set_012),
+                            summary = stringResource(R.string.set_013),
+                            checked = values.topShade,
+                            onCheckedChange = { on -> vm.edit { it.copy(topShade = on) } },
+                        )
+                        HyperSwitchRow(
+                            title = stringResource(R.string.set_014),
+                            summary = stringResource(R.string.set_015),
+                            checked = advancedOpen,
+                            onCheckedChange = { advancedOpen = it },
+                        )
 
-                        // ------------------------------------------ 面板手势与互斥
-                        HyperCardSection(stringResource(R.string.set_057))
-                        NumberRow(stringResource(R.string.set_058), stringResource(R.string.set_059), "dp", values.topShadeDyDp, 0, 8f, 80f, 1f, values.topShade) { v ->
-                            vm.edit { it.copy(topShadeDyDp = v) }
-                        }
-                        val sides = remember(context) { Cfg.topSideShort(context) }
-                        HyperDropdownRow(
-                            title = stringResource(R.string.set_060),
-                            summary = stringResource(R.string.set_061),
-                            options = sides.toList(),
-                            selectedIndex = values.topShadeSide,
-                            enabled = values.topShade,
-                            onSelect = { picked -> vm.edit { it.copy(topShadeSide = picked) } },
-                        )
-                        HyperSwitchRow(
-                            title = stringResource(R.string.set_062),
-                            summary = stringResource(R.string.set_063),
-                            checked = values.shadeGuard,
-                            onCheckedChange = { on -> vm.edit { it.copy(shadeGuard = on) } },
-                        )
-                        HyperSwitchRow(
-                            title = stringResource(R.string.set_064),
-                            summary = stringResource(R.string.set_065),
-                            checked = values.claimZone,
-                            onCheckedChange = { on -> vm.edit { it.copy(claimZone = on) } },
-                        )
-                        NumberRow(stringResource(R.string.set_066), stringResource(R.string.set_067), "dp", values.launcherHotDp, 0, 0f, 40f, 1f) { v ->
-                            vm.edit { it.copy(launcherHotDp = v) }
-                        }
+                        AnimatedVisibility(
+                        visible = advancedOpen,
+                        enter = expandVertically(
+                            animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                            expandFrom = Alignment.Top,
+                        ) + fadeIn(animationSpec = tween(160)),
+                        exit = shrinkVertically(
+                            animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                            shrinkTowards = Alignment.Top,
+                        ) + fadeOut(animationSpec = tween(120)),
+                    ) {
+                        Column {
 
-                        // ------------------------------------------ 算法细节
-                        HyperCardSection(stringResource(R.string.set_068))
-                        HyperSwitchRow(
-                            title = stringResource(R.string.set_069),
-                            summary = stringResource(R.string.set_070),
-                            checked = values.adaptive,
-                            onCheckedChange = { on -> vm.edit { it.copy(adaptive = on) } },
-                        )
-                        NumberRow(stringResource(R.string.set_071), stringResource(R.string.set_072), "ms", values.velWindowMs, 0, 20f, 200f, 5f) { v ->
-                            vm.edit { it.copy(velWindowMs = v) }
+                                // ------------------------------------------ 识别判定
+                                HyperCardSection(stringResource(R.string.set_016))
+                                HyperSwitchRow(
+                                    title = stringResource(R.string.set_017),
+                                    summary = stringResource(R.string.set_018),
+                                    checked = values.monitorEnabled,
+                                    onCheckedChange = { on -> vm.edit { it.copy(monitorEnabled = on) } },
+                                )
+                                NumberRow(stringResource(R.string.set_019), stringResource(R.string.set_020), "dp", values.minDyDp, 0, 0f, 60f, 1f) { v ->
+                                    vm.edit { it.copy(minDyDp = v) }
+                                }
+                                NumberRow(stringResource(R.string.set_021), stringResource(R.string.set_022), "dp/s", values.minVelDp, 0, 0f, 800f, 10f) { v ->
+                                    vm.edit { it.copy(minVelDp = v) }
+                                }
+                                HyperSwitchRow(
+                                    title = stringResource(R.string.set_023),
+                                    summary = stringResource(R.string.set_024),
+                                    checked = values.slowEnabled,
+                                    onCheckedChange = { on -> vm.edit { it.copy(slowEnabled = on) } },
+                                )
+                                NumberRow(stringResource(R.string.set_025), stringResource(R.string.set_026), "dp", values.slowDyDp, 0, 1f, 120f, 1f, values.slowEnabled) { v ->
+                                    vm.edit { it.copy(slowDyDp = v) }
+                                }
+                                NumberRow(stringResource(R.string.set_027), stringResource(R.string.set_028), "dp/s", values.minAvgVelDp, 0, 0f, 400f, 5f, values.slowEnabled) { v ->
+                                    vm.edit { it.copy(minAvgVelDp = v) }
+                                }
+                                HyperSwitchRow(
+                                    title = stringResource(R.string.set_029),
+                                    summary = stringResource(R.string.set_030),
+                                    checked = values.endBoost,
+                                    onCheckedChange = { on -> vm.edit { it.copy(endBoost = on) } },
+                                )
+                                NumberRow(stringResource(R.string.set_031), stringResource(R.string.set_032), "dp", values.endZoneDp, 0, 8f, 80f, 1f, values.endBoost) { v ->
+                                    vm.edit { it.copy(endZoneDp = v) }
+                                }
+                                NumberRow(stringResource(R.string.set_033), stringResource(R.string.set_034), "", values.minConfidence, 2, 0.10f, 1.0f, 0.02f) { v ->
+                                    vm.edit { it.copy(minConfidence = v) }
+                                }
+
+                                // ------------------------------------------ 触发区
+                                HyperCardSection(stringResource(R.string.set_035))
+                                HyperSwitchRow(
+                                    title = stringResource(R.string.set_036),
+                                    summary = stringResource(R.string.set_037),
+                                    checked = values.zoneRatioMode,
+                                    onCheckedChange = { on -> vm.edit { it.copy(zoneRatioMode = on) } },
+                                )
+                                NumberRow(stringResource(R.string.set_038), stringResource(R.string.set_039), "%", values.zoneRatio * 100f, 0, 5f, 30f, 1f, values.zoneRatioMode) { v ->
+                                    vm.edit { it.copy(zoneRatio = v / 100f) }
+                                }
+                                // 与「按比例」互斥：开了比例就不按 dp（对应旧 applyEnabledStates 的 !zoneRatioMode）。
+                                NumberRow(stringResource(R.string.set_040), stringResource(R.string.set_041), "dp", values.zoneDp, 0, 20f, 200f, 1f, !values.zoneRatioMode) { v ->
+                                    vm.edit { it.copy(zoneDp = v) }
+                                }
+                                NumberRow(stringResource(R.string.set_042), stringResource(R.string.set_043), "%", values.widthRatio * 100f, 0, 20f, 100f, 5f) { v ->
+                                    vm.edit { it.copy(widthRatio = v / 100f) }
+                                }
+                                NumberRow(stringResource(R.string.set_044), stringResource(R.string.set_045), "%", values.zoneBias * 100f, 0, -40f, 40f, 5f) { v ->
+                                    vm.edit { it.copy(zoneBias = v / 100f) }
+                                }
+
+                                // ------------------------------------------ 外观与动效
+                                HyperCardSection(stringResource(R.string.set_046))
+                                NumberRow(stringResource(R.string.set_047), stringResource(R.string.set_048), "dp", values.blurRadiusDp, 0, 0f, 60f, 1f, values.blurBg) { v ->
+                                    vm.edit { it.copy(blurRadiusDp = v) }
+                                }
+                                NumberRow(stringResource(R.string.set_049), stringResource(R.string.set_050), "%", values.blurDim, 0, 0f, 60f, 1f, values.blurBg) { v ->
+                                    vm.edit { it.copy(blurDim = v) }
+                                }
+                                val curves = remember(context) { Cfg.animCurveShort(context) }
+                                HyperDropdownRow(
+                                    title = stringResource(R.string.set_051),
+                                    summary = stringResource(R.string.set_052),
+                                    options = curves.toList(),
+                                    selectedIndex = values.animCurve,
+                                    onSelect = { picked ->
+                                        vm.edit { it.copy(animCurve = picked) }
+                                        vm.commitAnimNow()
+                                    },
+                                )
+                                NumberRow(stringResource(R.string.set_053), stringResource(R.string.set_054), "×", values.animScale, 2, 0.60f, 2.00f, 0.05f) { v ->
+                                    vm.edit { it.copy(animScale = v) }
+                                    vm.commitAnimNow()
+                                }
+
+                                // ------------------------------------------ 面板手势与互斥
+                                HyperCardSection(stringResource(R.string.set_057))
+                                NumberRow(stringResource(R.string.set_058), stringResource(R.string.set_059), "dp", values.topShadeDyDp, 0, 8f, 80f, 1f, values.topShade) { v ->
+                                    vm.edit { it.copy(topShadeDyDp = v) }
+                                }
+                                val sides = remember(context) { Cfg.topSideShort(context) }
+                                HyperDropdownRow(
+                                    title = stringResource(R.string.set_060),
+                                    summary = stringResource(R.string.set_061),
+                                    options = sides.toList(),
+                                    selectedIndex = values.topShadeSide,
+                                    enabled = values.topShade,
+                                    onSelect = { picked -> vm.edit { it.copy(topShadeSide = picked) } },
+                                )
+                                HyperSwitchRow(
+                                    title = stringResource(R.string.set_062),
+                                    summary = stringResource(R.string.set_063),
+                                    checked = values.shadeGuard,
+                                    onCheckedChange = { on -> vm.edit { it.copy(shadeGuard = on) } },
+                                )
+                                HyperSwitchRow(
+                                    title = stringResource(R.string.set_064),
+                                    summary = stringResource(R.string.set_065),
+                                    checked = values.claimZone,
+                                    onCheckedChange = { on -> vm.edit { it.copy(claimZone = on) } },
+                                )
+                                NumberRow(stringResource(R.string.set_066), stringResource(R.string.set_067), "dp", values.launcherHotDp, 0, 0f, 40f, 1f) { v ->
+                                    vm.edit { it.copy(launcherHotDp = v) }
+                                }
+
+                                // ------------------------------------------ 算法细节
+                                HyperCardSection(stringResource(R.string.set_068))
+                                HyperSwitchRow(
+                                    title = stringResource(R.string.set_069),
+                                    summary = stringResource(R.string.set_070),
+                                    checked = values.adaptive,
+                                    onCheckedChange = { on -> vm.edit { it.copy(adaptive = on) } },
+                                )
+                                NumberRow(stringResource(R.string.set_071), stringResource(R.string.set_072), "ms", values.velWindowMs, 0, 20f, 200f, 5f) { v ->
+                                    vm.edit { it.copy(velWindowMs = v) }
+                                }
+                                NumberRow(stringResource(R.string.set_073), stringResource(R.string.set_074), "dp/s", values.maxVelocityDp, 0, 300f, 8000f, 100f) { v ->
+                                    vm.edit { it.copy(maxVelocityDp = v) }
+                                }
+                                NumberRow(stringResource(R.string.set_075), stringResource(R.string.set_076), "", values.minMonotonic, 2, 0.40f, 1.0f, 0.02f) { v ->
+                                    vm.edit { it.copy(minMonotonic = v) }
+                                }
+                                NumberRow(stringResource(R.string.set_077), stringResource(R.string.set_078), stringResource(R.string.unit_times), values.maxSlope, 1, 0.5f, 4.0f, 0.1f) { v ->
+                                    vm.edit { it.copy(maxSlope = v) }
+                                }
+                                NumberRow(stringResource(R.string.set_079), stringResource(R.string.set_080), "ms", values.cooldownMs, 0, 0f, 2000f, 50f) { v ->
+                                    vm.edit { it.copy(cooldownMs = v) }
+                                }
+                        
                         }
-                        NumberRow(stringResource(R.string.set_073), stringResource(R.string.set_074), "dp/s", values.maxVelocityDp, 0, 300f, 8000f, 100f) { v ->
-                            vm.edit { it.copy(maxVelocityDp = v) }
-                        }
-                        NumberRow(stringResource(R.string.set_075), stringResource(R.string.set_076), "", values.minMonotonic, 2, 0.40f, 1.0f, 0.02f) { v ->
-                            vm.edit { it.copy(minMonotonic = v) }
-                        }
-                        NumberRow(stringResource(R.string.set_077), stringResource(R.string.set_078), stringResource(R.string.unit_times), values.maxSlope, 1, 0.5f, 4.0f, 0.1f) { v ->
-                            vm.edit { it.copy(maxSlope = v) }
-                        }
-                        NumberRow(stringResource(R.string.set_079), stringResource(R.string.set_080), "ms", values.cooldownMs, 0, 0f, 2000f, 50f) { v ->
-                            vm.edit { it.copy(cooldownMs = v) }
-                        }
+                    }
+                
                     }
                 }
             }
 
             // ================================================== 3. 快捷菜单滑选
             HyperSectionTitle(stringResource(R.string.set_081))
-            HyperCard(modifier = Modifier.animateContentSize(CARD_RESIZE)) {
+            HyperCard {
                 HyperSwitchRow(
                     title = stringResource(R.string.set_082),
                     summary = stringResource(R.string.set_083),
                     checked = values.slideEnabled,
                     onCheckedChange = { on -> vm.edit { it.copy(slideEnabled = on) } },
                 )
-                if (values.slideEnabled) {
-                    NumberRow(stringResource(R.string.set_084), stringResource(R.string.set_085), "°", values.slideAngleDeg, 0, 15f, 90f, 5f) { v ->
-                        vm.edit { it.copy(slideAngleDeg = v) }
-                    }
-                    NumberRow(stringResource(R.string.set_086), stringResource(R.string.set_087), "dp", values.slideSlopDp, 0, 2f, 40f, 1f) { v ->
-                        vm.edit { it.copy(slideSlopDp = v) }
-                    }
-                    NumberRow(stringResource(R.string.set_088), stringResource(R.string.set_089), "dp", values.slideMinTravelDp, 0, 4f, 60f, 1f) { v ->
-                        vm.edit { it.copy(slideMinTravelDp = v) }
+                AnimatedVisibility(
+                    visible = values.slideEnabled,
+                    enter = expandVertically(
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                        expandFrom = Alignment.Top,
+                    ) + fadeIn(animationSpec = tween(160)),
+                    exit = shrinkVertically(
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                        shrinkTowards = Alignment.Top,
+                    ) + fadeOut(animationSpec = tween(120)),
+                ) {
+                    Column {
+
+                        NumberRow(stringResource(R.string.set_084), stringResource(R.string.set_085), "°", values.slideAngleDeg, 0, 15f, 90f, 5f) { v ->
+                            vm.edit { it.copy(slideAngleDeg = v) }
+                        }
+                        NumberRow(stringResource(R.string.set_086), stringResource(R.string.set_087), "dp", values.slideSlopDp, 0, 2f, 40f, 1f) { v ->
+                            vm.edit { it.copy(slideSlopDp = v) }
+                        }
+                        NumberRow(stringResource(R.string.set_088), stringResource(R.string.set_089), "dp", values.slideMinTravelDp, 0, 4f, 60f, 1f) { v ->
+                            vm.edit { it.copy(slideMinTravelDp = v) }
+                        }
+                
                     }
                 }
             }
@@ -406,50 +481,13 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .height(48.dp),
                 enabled = !restarting,
-                onClick = { confirmRestart = true },
-            )
-            HyperTextLabel(
-                text = stringResource(R.string.set_092),
-                color = hyperColors.summary,
-                size = HyperText.cap,
-                lineHeight = 20.sp,
-                modifier = Modifier.padding(start = 4.dp, top = 10.dp, end = 4.dp),
-            )
-            HyperTextLabel(
-                text = status.ifEmpty { stringResource(R.string.set_093) },
-                color = hyperColors.section,
-                size = HyperText.cap,
-                lineHeight = 20.sp,
-                modifier = Modifier.padding(start = 4.dp, top = 12.dp, end = 4.dp),
+                onClick = onRequestRestart,
             )
         }
         }
-    }
-
-    if (confirmRestart) {
-        RestartConfirmDialog(
-            onDismiss = { confirmRestart = false },
-            onConfirm = {
-                confirmRestart = false
-                restarting = true
-                scope.launch {
-                    // 共享实现：hasRoot 后台判定 -> 无 root 中止 / 有 root killall -> 失败发 reload
-                    performScopeRestart(context) { status = it }
-                    restarting = false
-                }
-            },
-        )
     }
 }
 
-
-// ---------------------------------------------------------------- 数值行
-
-/**
- * 数值行：右侧当前值 + 上下双箭头，点行弹单列滚轮（`LocalNumberPicker`，
- * 与按键映射页的数值选择器是同一个组件）。选项由 min/max/step 生成，与旧
- * `ValueRow.options()` 的算法一致（上限 512 项）。
- */
 @Composable
 private fun NumberRow(
     title: String,

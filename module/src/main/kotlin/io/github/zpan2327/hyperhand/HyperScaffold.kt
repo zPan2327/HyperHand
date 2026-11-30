@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -21,7 +22,12 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import androidx.compose.ui.text.font.FontWeight
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.blur
+import top.yukonga.miuix.kmp.blur.drawBackdrop
 
 /**
  * 页面骨架 —— **MIUIX 的 [Scaffold] + [SmallTopAppBar]**，每页各一套。
@@ -61,6 +67,9 @@ fun HyperScaffold(
     // 页面没有大标题时（SonyPods 的 Home / Settings），条体标题要常显；
     // 关于页由 hero 承担名称，标题随滚动淡入。
     titleAlwaysVisible: Boolean = false,
+    // 条体底下的内容背板：传了就用真实高斯模糊（LSPosed 2.2.2 的顶栏做法），
+    // 不传就退回「bg×0.90」的纯色半透明。
+    backdrop: Backdrop? = null,
     containerColor: Color? = null,
     scrollBehavior: ScrollBehavior = MiuixScrollBehavior(rememberTopAppBarState()),
     content: @Composable (PaddingValues) -> Unit,
@@ -74,7 +83,12 @@ fun HyperScaffold(
     } else {
         (t / 0.12f).coerceIn(0f, 1f)
     }
-    val barAlpha = if (plain) solid else solid * 0.90f
+    // 有背板时底色只需要压住模糊，不要再叠到 0.9（会看不出模糊）。
+    val barAlpha = if (backdrop != null) {
+        if (plain) solid * 0.55f else solid * 0.55f
+    } else {
+        if (plain) solid else solid * 0.90f
+    }
     val titleAlpha = if (titleAlwaysVisible) 1f else ((t - 0.35f) / 0.65f).coerceIn(0f, 1f)
 
     Scaffold(
@@ -85,6 +99,15 @@ fun HyperScaffold(
             SmallTopAppBar(
                 title = title,
                 scrollBehavior = scrollBehavior,
+                modifier = if (backdrop != null) {
+                    Modifier.drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { RectangleShape },
+                        effects = { blur(24.dp.toPx()) },
+                    )
+                } else {
+                    Modifier
+                },
                 color = colors.bg.copy(alpha = barAlpha),
                 titleColor = colors.title.copy(alpha = titleAlpha),
                 actions = if (actionIcon >= 0 && onAction != null) {
@@ -158,3 +181,42 @@ fun HyperLargeTitle(
     }
 }
 
+/**
+ * 页面内容里的**大标题**（32sp 左对齐 + 副标题）。
+ *
+ * SonyPods 的交互：它和卡片一起滚动，滚出屏幕后顶栏的居中标题淡入。
+ * 之所以不放在 `SmallTopAppBar` 里，是因为那支组件只有 20sp 居中标题、
+ * 且折叠时高度会变（会让 Scaffold 的 innerPadding 跟着变，内容被二次顶动）。
+ *
+ * 页容器已有 12dp 横向内边距，这里再加 14dp → 26dp，与旧 `TopBar` 的 titlePad 一致。
+ */
+@Composable
+fun HyperPageHeading(
+    title: String,
+    subtitle: String = "",
+    modifier: Modifier = Modifier,
+) {
+    val colors = hyperColors
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, top = 10.dp, bottom = 16.dp),
+    ) {
+        Text(
+            text = title,
+            color = colors.title,
+            fontSize = 32.sp,
+            fontWeight = FontWeight.Normal,
+            lineHeight = 40.sp,
+        )
+        if (subtitle.isNotEmpty()) {
+            Text(
+                text = subtitle,
+                color = colors.summary,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
+}

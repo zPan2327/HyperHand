@@ -48,6 +48,7 @@ fun HyperGlassNavBar(
     onItemClick: (Int) -> Unit,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
+    position: Float? = null,
     bottomPadding: Dp? = null,
     accent: Color? = null,
     isDark: Boolean = isNight(),
@@ -66,6 +67,7 @@ fun HyperGlassNavBar(
             selectedIndex = selectedIndex,
             onItemClick = onItemClick,
             backdrop = backdrop,
+            position = position,
             bottomPadding = bottomPadding,
             // 胶囊在这个 Composable 里是顶格画的，按下时容器整体放大 + 10dp 投影。
             // 没有余量时胶囊顶边会被宿主边界削平成一条直线（桥的注释里记过这个坑）。

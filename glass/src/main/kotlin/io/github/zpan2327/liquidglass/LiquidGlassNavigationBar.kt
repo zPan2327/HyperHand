@@ -212,6 +212,12 @@ internal fun IosLiquidGlassNavigationBar(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
     /**
+     * 跟手的连续位置（0..tabsCount-1）。非空时指示器**直接吸附**到它，
+     * 这是拖动期间的唯一驱动源（与 [selectedIndex] 互斥，避免两套驱动抢同一只
+     * Animatable 而抽搐）。为 null 时回到 [selectedIndex] 走自己的弹簧。
+     */
+    position: Float? = null,
+    /**
      * 覆盖底栏自身预留的底部内边距。为 null 时按系统导航栏 inset 自行计算。
      *
      * 嵌入到普通 View 里时（HyperHand 的底栏是 FrameLayout 的一个子 View，宿主已经用
@@ -346,28 +352,35 @@ internal fun IosLiquidGlassNavigationBar(
         )
     }
 
-    // 指示器只由两个来源驱动：自身拖拽、以及宿主的 [selectedIndex]。
+    // 指示器的驱动规则（**同一时刻只有一条通道**，这是不抽搐的关键）：
     //
-    // 上游（Kyant0/AndroidLiquidGlass 的 LiquidBottomTabs）就是这个契约 —— 它**没有**
-    // 外部「连续位置」入口。本文件此前多出一个 `position` 参数（从 View 时代的
-    // `setPagePosition` 沿用），宿主每帧 `snapToValue` 后再 `animateToValue`，
-    // 两套驱动互相抢同一只 Animatable，表现就是胶囊乱跳。这里删掉该通道。
+    //   1. 手指在底栏上拖  ->  selfGesturing，位置归拖拽；
+    //   2. 宿主给了 position（页面横滑/切页动画期间）-> snapToValue，逐帧吸附；
+    //   3. 其余时间        -> 跟 selectedIndex，用弹簧归位。
     //
-    // 用 snapshotFlow + rememberUpdatedState：effect 只启动一次，参数经
-    // rememberUpdatedState 读取，避免把首次组合的值永久捕获。
+    // 之前抽搐的根因是 2 与 3 同时生效：横滑过半时 selectedIndex 提前翻到目标页，
+    // animateToValue 起飞，而手指还在拖 -> 两股力来回拽同一只 Animatable。
+    val latestPosition by rememberUpdatedState(position)
     val latestSelected by rememberUpdatedState(selectedIndex)
     LaunchedEffect(dampedDrag) {
-        snapshotFlow { latestSelected to selfGesturing }
-            .collect { (sel, self) ->
-                // 正在拖底栏：位置归拖拽所有。
-                if (self) return@collect
-                if (currentIndex != sel) currentIndex = sel
-                // 按下时 onDragStarted 已经启动了朝这一格的归位动画，宿主 select 回来
-                // 再起一次会把速度清零、从当前位置重新加速 —— 视觉上就是「顿一下再窜出去」。
-                val alreadyHeading = !dampedDrag.isExternallyDriven &&
-                    dampedDrag.targetValue == sel.toFloat()
-                if (!alreadyHeading && kotlin.math.abs(dampedDrag.value - sel) > 0.01f) {
-                    dampedDrag.animateToValue(sel.toFloat())
+        snapshotFlow { Triple(latestPosition, latestSelected, selfGesturing) }
+            .collect { (hostPos, sel, self) ->
+                when {
+                    self -> Unit
+                    hostPos != null -> {
+                        // 拖动/动画期间：唯一驱动，直接吸附。
+                        dampedDrag.snapToValue(hostPos)
+                    }
+                    else -> {
+                        if (currentIndex != sel) currentIndex = sel
+                        // 按下时 onDragStarted 已经启动了朝这一格的归位动画，宿主 select 回来
+                        // 再起一次会把速度清零、从当前位置重新加速 —— 视觉上就是「顿一下再窜出去」。
+                        val alreadyHeading = !dampedDrag.isExternallyDriven &&
+                            dampedDrag.targetValue == sel.toFloat()
+                        if (!alreadyHeading && kotlin.math.abs(dampedDrag.value - sel) > 0.01f) {
+                            dampedDrag.animateToValue(sel.toFloat())
+                        }
+                    }
                 }
             }
     }

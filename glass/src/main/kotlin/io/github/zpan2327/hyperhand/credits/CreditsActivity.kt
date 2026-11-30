@@ -78,20 +78,6 @@ class CreditsActivity : ComponentActivity() {
             onBack = { finish() },
         ) { padding, behavior ->
             SmartKeyScaffoldContent(padding, behavior) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    pressFeedbackType = PressFeedbackType.None,
-                ) {
-                    Text(
-                        text = stringResource(R.string.cr_intro),
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    )
-                }
-
-                CardGap()
-
                 Card(modifier = Modifier.fillMaxWidth(), pressFeedbackType = PressFeedbackType.None) {
                     Projects.forEachIndexed { index, p ->
                         if (index > 0) SkRowDivider(startIndent = 16)
@@ -106,17 +92,6 @@ class CreditsActivity : ComponentActivity() {
                     }
                 }
 
-                CardGap()
-
-                Text(
-                    text = stringResource(R.string.cr_footnote),
-                    style = MiuixTheme.textStyles.footnote2,
-                    fontWeight = FontWeight.Normal,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                )
             }
         }
     }

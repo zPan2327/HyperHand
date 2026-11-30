@@ -184,6 +184,7 @@ private fun HyperHandApp(
                     statusInsetPx = statusPx,
                     bottomInsetPx = bottomPx,
                     onOpenKeyMapping = onOpenKeyMapping,
+                    onRequestRestart = { confirmRestart = true },
                 )
 
                 else -> AboutScreen(
@@ -200,7 +201,10 @@ private fun HyperHandApp(
 
         HyperGlassNavBar(
             items = rememberHyperNavItems(),
-            selectedIndex = pagerState.currentPage,
+            // 用 settledPage 而不是 currentPage：横滑过程中 currentPage 会在过半时
+            // 提前翻到目标页，指示器（水晶球）被「外部选中态」拽一下再被页面拖回来，
+            // 表现就是左右抽搐。settledPage 只在吸附完成后才变。
+            selectedIndex = pagerState.settledPage,
             onItemClick = { scope.launch { pagerState.animateScrollToPage(it) } },
             backdrop = backdrop,
             // 显式给出底部让位，避免组件内部在「insets 还没到」时走 36dp 兜底、
@@ -218,10 +222,10 @@ private fun HyperHandApp(
     if (confirmRestart) {
         RestartConfirmDialog(
             onDismiss = { confirmRestart = false },
-            onConfirm = {
+            onConfirm = { picked ->
                 confirmRestart = false
                 scope.launch {
-                    performScopeRestart(context) { restartStatus = it }
+                    performScopeRestart(context, picked) { msg -> restartStatus = msg }
                 }
             },
         )

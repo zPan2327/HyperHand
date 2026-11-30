@@ -35,6 +35,8 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -66,8 +68,10 @@ fun OverviewPage(
     val scroll = rememberLazyListState()
     val behavior = MiuixScrollBehavior(rememberTopAppBarState())
     val density = LocalDensity.current
+    // 顶栏的模糊背板：录这一页的滚动内容，顶栏用 drawBackdrop + blur 采样。
+    val barBackdrop = rememberLayerBackdrop()
 
-    // 折叠进度：滚过 76dp 算完全折叠（原 TopBar.headerBlockHeight()）。
+    // 折叠进度：大标题块滚出 76dp 算完全折叠。
     val headerPx = with(density) { 76.dp.toPx() }
     val collapse by remember {
         derivedStateOf {
@@ -83,14 +87,16 @@ fun OverviewPage(
         collapse = collapse,
         actionIcon = if (onRestart != null) Icons.RESTART else -1,
         onAction = onRestart,
-        titleAlwaysVisible = true,
+        titleAlwaysVisible = false,
+        backdrop = barBackdrop,
         scrollBehavior = behavior,
     ) { inner ->
         LazyColumn(
             state = scroll,
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(behavior.nestedScrollConnection),
+                .nestedScroll(behavior.nestedScrollConnection)
+                .layerBackdrop(barBackdrop),
             contentPadding = PaddingValues(
                 start = 12.dp,
                 // SonyPods: contentPadding.calculateTopPadding() + 12.dp
@@ -100,6 +106,14 @@ fun OverviewPage(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // 大标题：默认左上角大字，向上滚出屏幕后顶栏标题淡入（SonyPods 的交互）。
+            item {
+                HyperPageHeading(
+                    title = stringResource(R.string.main_001),
+                    subtitle = "",
+                )
+            }
+
             item { StatusGrid(state = state, onOpenSettings = onOpenSettings) }
 
             item {
@@ -112,17 +126,6 @@ fun OverviewPage(
 
             item { InfoCard(state = state) }
 
-            item {
-                Text(
-                    text = stringResource(R.string.ov_014),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    textAlign = TextAlign.Center,
-                )
-            }
         }
     }
 }

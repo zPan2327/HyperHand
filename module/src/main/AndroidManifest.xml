@@ -55,6 +55,14 @@
             android:exported="true"
             android:label="Compose 样式对照" />
 
+        <!-- 液态玻璃底栏的全 Compose 验证页（迁移期专用，阶段 4 删除）：
+             用 miuix LayerBackdrop 真实采样 Compose 图层，替代 ViewBackdrop 的位图路径。
+             adb shell am start -n io.github.zpan2327.hyperhand/.GlassPreviewActivity -->
+        <activity
+            android:name=".GlassPreviewActivity"
+            android:exported="true"
+            android:label="玻璃底栏验证" />
+
         <!-- 智能按键映射首页（Miuix Compose），从设置页第一项启动。 -->
         <activity
             android:name="io.github.zpan2327.hyperhand.smartkey.SmartKeyActivity"

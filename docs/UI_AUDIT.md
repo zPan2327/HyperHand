@@ -124,6 +124,19 @@ glass:  values/strings.xml, values-en/, values-b+zh+Hant/
 全 Compose 后：页面内容本身就是 Compose 图层，可以直接用 miuix 的 `LayerBackdrop`
 （`graphicsLayer.record { }` 录制），**真实采样内容、无需位图中转、无 Choreographer 失效**。
 
+**API 已确认存在**（`javap` 反查 `miuix-blur-android:0.9.4-rc01` 的 `classes.jar`）：
+
+```kotlin
+val backdrop = rememberLayerBackdrop()   // top.yukonga.miuix.kmp.blur，录制 Compose 图层
+Modifier.layerBackdrop(backdrop)         // 挂在被采样的内容上，内容即被录进 graphicsLayer
+Modifier.drawBackdrop(backdrop, …)       // 画玻璃；IosLiquidGlassNavigationBar 内部已调用
+```
+
+`LayerBackdrop : Backdrop`，构造为 `(GraphicsLayer, onDraw: ContentDrawScope.() -> Unit)`，
+`isCoordinatesDependent = true` —— **与 `ViewBackdrop` 实现同一个接口、同一套坐标语义**，
+所以底栏那一侧（`IosLiquidGlassNavigationBar`、`Lens`、`Vibrancy`…）**一行都不用改**，
+只把 `backdrop` 实例换掉。
+
 **但这一步必须按以下顺序验证，不能想当然替换**：
 1. 先做最小 demo：一屏可滚动列表 + 玻璃胶囊，确认 `LayerBackdrop` 的采样坐标语义
    （`downscaleFactor`、effects padding、`recordBackdrop` 前的 translate）与 `ViewBackdrop` 的推导一致；

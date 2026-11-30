@@ -58,6 +58,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.unit.dp
 
 /**
@@ -180,16 +187,13 @@ fun HyperCard(
  */
 @Composable
 fun HyperSectionTitle(text: String, modifier: Modifier = Modifier) {
-    val c = hyperColors
-    HyperTextLabel(
+    // miuix 原生 SmallTitle（SonyPods 的分组标题就是它，insideMargin 用同一组值）。
+    SmallTitle(
         text = text,
-        color = c.section,
-        size = HyperText.section,
-        weight = HyperWeight.bold,
-        lineHeight = HyperLineHeight.section,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 6.dp),
+        modifier = modifier.fillMaxWidth(),
+        // SmallTitle 默认取 primary（会变成蓝色）；分组标题要用次级文字色。
+        textColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        insideMargin = PaddingValues(start = 14.dp, top = 14.dp, end = 28.dp, bottom = 6.dp),
     )
 }
 
@@ -343,23 +347,15 @@ fun HyperSwitchRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val context = LocalContext.current
-    HyperRowShell(
-        modifier = modifier.hyperPressable(
-            // 整行可点：miuix 的 `SwitchPreference` 就是整行切换。
-            // 开关本体不再单独处理点击（见 HyperSwitch 里的注释）。
-            onClick = {
-                Haptics.get(context).toggle()
-                onCheckedChange(!checked)
-            },
-            enabled = enabled,
-            pressScale = null,
-        ),
-    ) {
-        HyperTwoLine(title, summary, Modifier.weight(1f))
-        Spacer(Modifier.width(12.dp))
-        HyperSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
-    }
+    // miuix 原生 SwitchPreference：整行可点、开关/触感/禁用态都由库负责。
+    SwitchPreference(
+        title = title,
+        summary = summary.orEmpty(),
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+    )
 }
 
 // ---------------------------------------------------------------- 行尾箭头
@@ -396,25 +392,24 @@ fun HyperValueRow(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val c = hyperColors
     val shown = if (unit.isNullOrEmpty()) value else "$value $unit"
-    HyperRowShell(
-        modifier = modifier
-            .hyperPressable(onClick = onClick, enabled = enabled, pressScale = null)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
-    ) {
-        HyperTwoLine(title, summary, Modifier.weight(1f))
-        Spacer(Modifier.width(12.dp))
-        HyperTextLabel(
-            text = shown,
-            color = c.chevron,
-            size = HyperText.sum,
-            lineHeight = HyperLineHeight.summary,
-            textAlign = TextAlign.End,
-            modifier = Modifier.widthIn(max = hyperValueMaxWidth()),
-        )
-        DropdownArrowEnd()
-    }
+    // miuix 原生 BasicComponent：行 + 右侧自定义 endActions（SonyPods 的数值行同款写法）。
+    BasicComponent(
+        title = title,
+        summary = summary.orEmpty(),
+        enabled = enabled,
+        modifier = modifier,
+        endActions = {
+            Text(
+                text = shown,
+                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+            )
+            Spacer(Modifier.width(6.dp))
+            HyperArrowUpDown(tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
+        },
+        onClick = onClick,
+    )
 }
 
 /** 单选行：右侧显示当前选项文字（对应 `Ui.choiceRow`）。 */
@@ -458,29 +453,24 @@ fun HyperNavRow(
     endText: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
-    val c = hyperColors
-    val press = if (onClick != null) {
-        Modifier.hyperPressable(onClick = onClick)
-    } else {
-        Modifier
-    }
-    HyperRowShell(modifier = modifier.then(press)) {
-        if (iconKind >= 0) {
-            HyperIconTile(iconKind, iconTint ?: c.primary)
-            Spacer(Modifier.width(12.dp))
-        }
-        HyperTwoLine(title, summary, Modifier.weight(1f))
-        if (!endText.isNullOrEmpty()) {
-            Spacer(Modifier.width(8.dp))
-            HyperTextLabel(
-                text = endText,
-                color = c.chevron,
-                size = HyperText.sum,
-                lineHeight = HyperLineHeight.summary,
-            )
-        }
-        ChevronEnd()
-    }
+    // miuix 原生 ArrowPreference：行、摘要、右侧箭头、按压缩放都由库负责。
+    ArrowPreference(
+        title = title,
+        summary = summary.orEmpty(),
+        modifier = modifier,
+        endActions = if (!endText.isNullOrEmpty()) {
+            {
+                Text(
+                    text = endText,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                )
+            }
+        } else {
+            {}
+        },
+        onClick = { onClick?.invoke() },
+    )
 }
 
 /** 圆角图标底 + 线性图标（对应 `Ui.iconTile`）：32dp、圆角 10dp、底色为强调色的 10%/20%。 */
@@ -697,53 +687,15 @@ fun HyperDropdownRow(
     enabled: Boolean = true,
     onSelect: (Int) -> Unit,
 ) {
-    val c = hyperColors
-    var expanded by remember { mutableStateOf(false) }
-
-    Box {
-        HyperRowShell(
-            modifier = modifier
-                .hyperPressable(
-                    onClick = { if (enabled) expanded = true },
-                    enabled = enabled,
-                )
-                .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
-        ) {
-            HyperTwoLine(title, summary, Modifier.weight(1f))
-            Spacer(Modifier.width(12.dp))
-            HyperTextLabel(
-                text = options.getOrElse(selectedIndex) { "" },
-                color = c.chevron,
-                size = HyperText.sum,
-                lineHeight = HyperLineHeight.summary,
-                textAlign = TextAlign.End,
-                modifier = Modifier.widthIn(max = hyperValueMaxWidth()),
-            )
-            DropdownArrowEnd()
-        }
-
-        // 选项自带 MIUIX 的触感与选中态，不再叠加我们自己的震动。
-        OverlayDropdownPopup(
-            entries = listOf(
-                DropdownEntry(
-                    items = options.mapIndexed { index, label ->
-                        DropdownItem(
-                            text = label,
-                            selected = index == selectedIndex,
-                            onClick = {
-                                expanded = false
-                                onSelect(index)
-                            },
-                        )
-                    },
-                ),
-            ),
-            show = expanded,
-            onDismiss = { expanded = false },
-            onDismissFinished = {},
-            maxHeight = 420.dp,
-            dropdownColors = DropdownDefaults.dropdownColors(),
-            renderInRootScaffold = false,
-        )
-    }
+    // miuix 原生 OverlayDropdownPreference：锚定行下方的浮层、遮罩、勾选态、
+    // 进出场动画全部由库负责（之前是自己拼 OverlayDropdownPopup，位置与动画都要手写）。
+    OverlayDropdownPreference(
+        title = title,
+        summary = summary.orEmpty(),
+        items = options,
+        selectedIndex = selectedIndex,
+        onSelectedIndexChange = onSelect,
+        modifier = modifier,
+        enabled = enabled,
+    )
 }

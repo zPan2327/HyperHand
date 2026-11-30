@@ -330,3 +330,44 @@ Java 侧删除后，把 `hyperColors()` 内部换成常量即可，其余代码�
 `IosLiquidGlassNavigationBar` 内部有 `if (navBottom != 0.dp) 8.dp + navBottom else 36.dp`
 这条分支：insets 尚未到达时取 36dp，到达后换成 8dp + inset，条体位置会跳一次。
 宿主改为显式传 `bottomPadding = max(bottomInset, 28dp) + 8dp`，消除该分支。
+
+---
+
+## 12. 对齐 SonyPods（2026-11-30 下午）
+
+### 12.1 概览页 = HomePage.kt
+
+`LazyColumn(12dp, spacedBy 12dp)` + `StatusGrid` + `SmallTitle` + `InfoCard`；
+状态卡 136dp 图标 / offset(34,38) / 20sp SemiBold；统计卡 `Card(onClick)` + Tilt；
+系统信息用 `MiuixTheme.textStyles.headline1/body2`。三态配色照抄 SonyPods。
+
+### 12.2 关于页 = AboutPage.kt
+
+`LazyColumn` + `LOGO_SPACER_KEY` 占位 + `Spacer(fillParentMaxHeight)` 锚定首屏底部；
+hero 顶距 `contentTop + 40 + 52`、占位 `heroHeight + 52 + 40 + 126`（`onSizeChanged` 实测）；
+`scrollProgress` 由占位 item 滚出比例驱动；`DeveloperCard` 18/14 内边距、56dp 头像、
+19sp SemiBold、32sp 的 `›`；项目卡改成 `ArrowPreference`。
+
+### 12.3 设置页行组件全部 miuix
+
+| 原来（自绘） | 现在（miuix） |
+|---|---|
+| `HyperSwitchRow` → `HyperSwitch` + 行 clickable | `SwitchPreference` |
+| `HyperDropdownRow` → `OverlayDropdownPopup` 手拼 | `OverlayDropdownPreference` |
+| `HyperValueRow` | `BasicComponent` + `endActions` |
+| `HyperNavRow` | `ArrowPreference` |
+| `HyperSectionTitle` | `SmallTitle(textColor = onSurfaceVariantSummary)` |
+
+### 12.4 顶栏
+
+`Scaffold + SmallTopAppBar`；概览/设置 `titleAlwaysVisible = true`（页面内不再有大标题），
+关于页标题随滚动淡入（hero 承担名称）。与 SonyPods 的 `AboutPage` 一致。
+
+### 12.5 仍未复现：底栏漂移
+
+模拟器 Pixel_4_API_35 上测：
+- 反复点三个 tab 各 3 轮：tab 节点 y 恒为 2382..2550，零变化；
+- 同一 tab 连点 5 次、来回复位 3 轮、滚动上下：底栏区域像素差 **0**；
+- `motionevent` 按住横滑：指示块连续跟随，胶囊几何不变。
+
+需要一条录像或更具体的现象描述才能定位。

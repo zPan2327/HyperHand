@@ -1,5 +1,7 @@
 package io.github.zpan2327.hyperhand
 
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +72,6 @@ fun SettingsScreen(
     statusInsetPx: Int,
     bottomInsetPx: Int,
     onOpenKeyMapping: () -> Unit,
-    onRestart: () -> Unit,
 ) {
     val scroll = rememberScrollState()
     val density = LocalDensity.current
@@ -95,6 +96,8 @@ fun SettingsScreen(
     }
     var smartKeySummary by remember { mutableStateOf(smartKeySummaryText(context)) }
     var status by remember { mutableStateOf("") }
+    var restarting by remember { mutableStateOf(false) }
+    var confirmRestart by remember { mutableStateOf(false) }
 
     var chooser by remember { mutableStateOf<ChoiceRequest?>(null) }
 
@@ -403,7 +406,8 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
-                onClick = onRestart,
+                enabled = !restarting,
+                onClick = { confirmRestart = true },
             )
             HyperTextLabel(
                 text = stringResource(R.string.set_092),
@@ -437,6 +441,115 @@ fun SettingsScreen(
             onDismiss = { chooser = null },
         )
     }
+
+    if (confirmRestart) {
+        ConfirmDialog(
+            title = stringResource(R.string.main_041),
+            body = stringResource(R.string.main_042),
+            confirmText = stringResource(R.string.main_043),
+            onDismiss = { confirmRestart = false },
+            onConfirm = {
+                confirmRestart = false
+                restarting = true
+                status = context.getString(R.string.main_061)
+                scope.launch {
+                    // 必须后台：首次 su 会弹授权框，最多等 10s。
+                    val hasRoot = withContext(Dispatchers.IO) { RootShell.hasRoot() }
+                    if (!hasRoot) {
+                        // 未授权 root 直接中止：不 killall，也不退回 reload（与旧实现一致）。
+                        restarting = false
+                        status = context.getString(R.string.main_062) +
+                            context.getString(R.string.main_063)
+                        toast(context, context.getString(R.string.main_064))
+                        return@launch
+                    }
+                    val err = withContext(Dispatchers.IO) {
+                        RootShell.su(
+                            "killall com.android.systemui; killall com.miui.home; " +
+                                "sleep 1; input keyevent 3",
+                            25_000L,
+                        )
+                    }
+                    restarting = false
+                    if (err == null) {
+                        status = context.getString(R.string.main_065) +
+                            context.getString(R.string.main_066)
+                        toast(context, context.getString(R.string.main_067))
+                    } else {
+                        // 已确认有 root、命令本身失败：让系统界面自行重启兜底。
+                        runCatching {
+                            context.sendBroadcast(
+                                Intent(HyperHand.ACTION_SET).apply {
+                                    setPackage("com.android.systemui")
+                                    putExtra(Cfg.K_ACTION, "reload")
+                                },
+                            )
+                        }
+                        status = context.getString(R.string.main_068) + err +
+                            context.getString(R.string.main_069)
+                        toast(context, context.getString(R.string.main_070))
+                    }
+                }
+            },
+        )
+    }
+}
+
+/** 破坏性操作确认框（对应旧 `Ui.confirmDialog` 的 MiuixDialog）。 */
+@Composable
+private fun ConfirmDialog(
+    title: String,
+    body: String,
+    confirmText: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val colors = hyperColors
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .background(colors.card, SquircleShape(32.dp))
+                .padding(24.dp),
+        ) {
+            HyperTextLabel(
+                text = title,
+                color = colors.title,
+                size = HyperText.hero,
+                weight = HyperWeight.medium,
+                lineHeight = 26.sp,
+            )
+            HyperTextLabel(
+                text = body,
+                color = colors.summary,
+                size = HyperText.sum,
+                lineHeight = 19.sp,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HyperSecondaryButton(
+                    text = stringResource(android.R.string.cancel),
+                    modifier = Modifier.weight(1f),
+                    onClick = onDismiss,
+                )
+                HyperPrimaryButton(
+                    text = confirmText,
+                    modifier = Modifier.weight(1f),
+                    onClick = onConfirm,
+                )
+            }
+        }
+    }
+}
+
+private fun toast(context: android.content.Context, message: String) {
+    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }
 
 // ---------------------------------------------------------------- 数值行

@@ -288,7 +288,7 @@ Java 侧删除后，把 `hyperColors()` 内部换成常量即可，其余代码�
 
 | # | 缺口 | 现状 | 补齐方式 |
 |---|---|---|---|
-| 1 | **重启作用域** | 新入口点击只弹提示「请先在旧入口操作」，不做假动作 | 三个作用域（system_server / SystemUI / 桌面）选择对话框 + root `killall` / 非 root 退回 SystemUI 自杀 + 超时兜底，整套从 `MainActivity.restartScopes()/restartScopeNow()` 搬 |
+| 1 | ~~**重启作用域**~~ | ✅ **已补齐**（`RootShell` + 确认框 + 后台执行 + reload 兜底）；单作用域下拉（system_server 单独）仍未搬 | 剩余：`restartScopeNow()` 的三选一入口 |
 | 2 | **顶栏条体模糊** | 只有 90% 不透明底色，缺那层 18dp 高斯 | 用同一个 `layerBackdrop` 或 `Modifier.blur` 补（原版 `RenderNode` + `RenderEffect`） |
 | 3 | **关于页 hero 玻璃透色** | 图标与字标是固定色；原版用 `GlassNode`（RenderNode + RenderEffect）逐帧录背景做模糊调色，颜色随渐变流动 | 把 wash 的当前取色传给 hero，用 `Brush` / `graphicsLayer` 重新着色 |
 | 4 | **关于页背景 AGSL** | 走的是 `MiuixBg.drawFallback()` 的 4 层径向渐变；原版 API 33+ 用 `RuntimeShader`（噪声 + 去饱和） | 移植 AGSL 到 `RuntimeShader`，或接受 fallback 观感（色点/色组/周期已 1:1 照抄） |

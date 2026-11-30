@@ -101,15 +101,6 @@ class HyperHandActivity : ComponentActivity() {
                             android.content.Intent(this, io.github.zpan2327.hyperhand.smartkey.SmartKeyActivity::class.java),
                         )
                     },
-                    onRestart = {
-                        // 重启作用域的完整流程（三作用域对话框 + root/非 root 兜底 + 超时）
-                        // 还留在旧 MainActivity，尚未迁过来；这里先如实提示，不做假动作。
-                        android.widget.Toast.makeText(
-                            this,
-                            "重启作用域：请先在旧入口 MainActivity 操作（新入口待迁移）",
-                            android.widget.Toast.LENGTH_LONG,
-                        ).show()
-                    },
                 )
             }
         }
@@ -143,7 +134,6 @@ private fun HyperHandApp(
     overviewVm: OverviewViewModel,
     settingsVm: SettingsViewModel,
     onOpenKeyMapping: () -> Unit,
-    onRestart: () -> Unit,
     startPage: Int = 0,
 ) {
     val colors = hyperColors
@@ -190,7 +180,6 @@ private fun HyperHandApp(
                     statusInsetPx = statusPx,
                     bottomInsetPx = bottomPx,
                     onOpenKeyMapping = onOpenKeyMapping,
-                    onRestart = onRestart,
                 )
 
                 else -> AboutScreen(

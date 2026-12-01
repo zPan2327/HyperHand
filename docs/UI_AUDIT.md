@@ -449,3 +449,48 @@ scaleX spring(0.6,250)、scaleY spring(0.7,250)；pressedScale = 78/56 = 1.39285
 4. **重启对话框不弹**：`OverlayDialog` 的宿主由 miuix Scaffold 提供（LocalDialogStates），
    对话框挂在 Activity 层、Scaffold 之外 → 注册进空宿主、永不渲染。改 `WindowDialog`
    （独立窗口，与设置页数字选择器同款），内容布局仍是 SonyPods 1:1。
+
+## 16. 滑动手感：手势仲裁 + 逐层定位（2026-12-01 晚）
+
+用户反馈「上下滚动和左右切页容易冲突，没有 LSP 的手感」。本轮把「手感」拆成三个
+可量化指标（帧时间分布 / 翻页阈值 / 跟手比例）逐一实测，结论如下。
+
+### 16.1 不是灵敏度，是方向仲裁
+
+- 翻页阈值：LSP 与 HyperHand 完全一致（200px 不翻、300px 起翻）；
+- 慢速拖动跟手：两边都是每帧 -50px 的 1:1；
+- 真实差异：Compose 的 `scrollable` 在**首次超过 touch slop 的方向**上锁定、之后不再改判，
+  斜滑时谁先摸到 slop 谁赢 → 想上下滚却横移一下，或想切页列表先滚一段。
+
+LSPosed manager.apk 反编译 `kd2`/`od2`（`PagerSwipeElement`）证实它的做法是**每帧比较
+`abs(dx) > abs(dy)`，水平严格占优才接管并 consume**。
+
+修复（`HyperHandActivity.HyperPager`）：`userScrollEnabled = false`，自己用
+`awaitPointerEvent` 做仲裁 —— 水平占优才建 `state.scroll { }` 会话逐帧 `scrollBy`，
+垂直占优立刻退出、pager 全程不动。松手按手势起始页 ± 1 吸附（`PagerSnapDistance.atMost(1)`
+同语义），快速轻扫按速度补一页。
+
+### 16.2 帧时间：玻璃层的真实成本（A/B 实测，120Hz 屏）
+
+| 配置 | 横滑 50th | 90th | 99th |
+|---|---|---|---|
+| 全开（改前） | 8ms | 19ms | 22ms |
+| 关液态底栏 | 5ms | 15ms | 16ms |
+| 关顶栏模糊 | 7ms | 15ms | 17ms |
+| 两者都关 | 5ms | 6ms | 8ms |
+| LSPosed 同场景 | 8ms | 9ms | 11ms |
+
+结论：底栏液态玻璃 ≈4ms、顶栏+页面背板录制 ≈9ms。已落地的两项优化：
+- 顶栏模糊 `downscaleFactor = 2`（25dp 大模糊看不出差别，模糊/混合像素量 1/4）；
+- 设置页 `Column + verticalScroll` → `LazyColumn`（前者测量拿到无限高度约束，节点尺寸
+  = 内容总高度，`layerBackdrop` 会把整个节点录进 GraphicsLayer）。
+
+改后横滑 90th 16ms / 99th 18ms（仍有差距，剩余主要是页面卡片本身的绘制量，非玻璃层）。
+
+### 16.3 踩坑记录
+
+- `dispatchRawDelta` 不会建立滚动会话，松手后 Pager 按「没有进行中的滚动」重新 settle，
+  拖 692px 仍弹回原页；必须用 `state.scroll { }` + Channel 喂 delta。
+- `awaitEachGesture` 是受限 suspend scope，`join()` / `animateScrollToPage` 要另起协程。
+- `layerBackdrop` 不能移到包含底栏的外层容器：底栏自身也在采样同一 backdrop，递归采样
+  触发 RenderThread SIGSEGV（真机 tombstone）。

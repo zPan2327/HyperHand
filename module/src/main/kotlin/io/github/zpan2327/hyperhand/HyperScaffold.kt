@@ -109,7 +109,7 @@ fun HyperScaffold(
     val barBlurColors = BlurDefaults.blurColors(
         blendColors = listOf(BlendColorEntry(color = colors.bg.copy(alpha = 0.8f))),
     )
-    val barBlur: Modifier = if (backdrop != null && DebugFlags.topBarBlur) {
+    val barBlur: Modifier = if (backdrop != null) {
         // LSPosed 顶栏配方（反编译 vh2.J → miuix textureBlur）：
         // 均匀 25dp 模糊 + BlendColorEntry(surface @ 0.8, SrcOver) + 默认噪点 0.0045，
         // shape = RectangleShape（ks(3) 的 toString 即 "RectangleShape"）。

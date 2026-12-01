@@ -167,6 +167,10 @@ private fun HyperHandApp(
     Box(Modifier.fillMaxSize().background(colors.bg)) {
         HorizontalPager(
             state = pagerState,
+            // SonyPods MainTabs.kt 同款：预加载左右相邻页。默认 0 时，首次横滑到设置页要
+            // 即时组合几十个配置项 + 玻璃背板，输入到首帧绘制之间会卡一下 —— 主观就是
+            // "左右滑动灵敏度低、发黏"。预加载后相邻页已就绪，滑动从第一帧就跟手。
+            beyondViewportPageCount = 1,
             // 整块 pager 内容被录进 backdrop，玻璃从这里面取样。
             modifier = Modifier
                 .fillMaxSize()

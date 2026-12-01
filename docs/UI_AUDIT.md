@@ -494,3 +494,35 @@ LSPosed manager.apk 反编译 `kd2`/`od2`（`PagerSwipeElement`）证实它的�
 - `awaitEachGesture` 是受限 suspend scope，`join()` / `animateScrollToPage` 要另起协程。
 - `layerBackdrop` 不能移到包含底栏的外层容器：底栏自身也在采样同一 backdrop，递归采样
   触发 RenderThread SIGSEGV（真机 tombstone）。
+
+## 17. "傻快"的真凶：底栏指示器跟手（2026-12-01 深夜）
+
+用户反馈「还是不像 LSP，有点傻快傻快的」。逐帧采集两边**底栏指示器**在横滑拖动中的位置：
+
+| 帧 | HyperHand（x / 宽度） | LSPosed（x / 宽度） |
+|---|---|---|
+| 31 | 442 / 84 | 323 / 78 |
+| 39 | 446 / 93 | 323 / 78 |
+| 47 | 459 / 118 | 322 / 77 |
+| 55 | 469 / 139 | 322 / 77 |
+| 60 | 471 / 142 | 322 / 77 |
+
+结论：**LSP 的底栏在整个拖动过程中纹丝不动**（x 抖动 ≤1px、宽度恒定），只在页面 settle
+后才弹到新位置。我们的指示器逐帧跟着手指跑、还在做 84→142 的拉伸变形 ——
+「手指一动底栏就窜过去」正是主观上"傻快/轻浮"的来源。此前几轮把"底栏慢半拍"
+当成 bug 反复优化，方向完全相反：慢半拍才是 LSP 的行为。
+
+修复：删掉 `HyperGlassNavBar(position = { pager.currentPage + offsetFraction })`
+这条逐帧跟手通道，只保留 `selectedIndex = pagerState.settledPage`，
+指示器归位交给组件内 `animateToValue`（press → spring(1,1000) → release，SonyPods 原版）。
+
+其余已确认与 LSP 一致、不再改动的项：
+- 横滑跟手比例严格 1:1（拖 300px，卡片右边缘 579→279，逐像素吻合）；
+- 松手回弹轨迹逐帧同节奏（579→477→381→282 跟随、477→579 回弹）；
+- 方向仲裁：横向严格占优才切页（`kd2/od2` 的 `|dx| > |dy|`）。
+
+踩坑：`performFling` 需要 `state.scroll { with(flingBehavior) { performFling(v) } }`
+才能编译，但在本工程里会让 58% 的拖动翻不了页；`decayAnimationSpec` 调大摩擦同样
+翻不了页。翻页判定仍走明确的 `animateScrollToPage(target)`。
+`state.dispatchRawDelta` 在 Pager 上实测不产生位移（返回 0），逐帧驱动只能用
+`state.scroll { }` + Channel 喂 `scrollBy`。

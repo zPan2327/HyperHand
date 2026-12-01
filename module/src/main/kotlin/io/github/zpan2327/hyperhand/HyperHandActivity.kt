@@ -221,12 +221,17 @@ private fun HyperHandApp(
 
             HyperGlassNavBar(
                 items = rememberHyperNavItems(),
-                // selectedIndex 只负责选中态语义；指示器的连续运动由 position 逐帧跟随
-                // pager 的连续位置（currentPage + offsetFraction 是连续量）。
+                // LSPosed 2.2.2 的底栏在**整个拖动过程中纹丝不动**（逐帧采样：指示器
+                // x=322→323、宽度 77→78），只在页面 settle 之后才弹到新位置。
+                //
+                // 之前用 position 让指示器逐帧跟随 pager 的连续位置，实测拖动时
+                // 442→446→451→459→466→470、宽度 84→142（还在做拉伸变形）——
+                // 「手指一动底栏就窜过去」，这正是主观上"傻快/轻浮"的来源。
+                // 选中态只喂 settledPage，指示器归位交给组件内部的 animateToValue
+                // （press → spring(1,1000) → release，SonyPods 原版那条曲线）。
                 selectedIndex = pagerState.settledPage,
                 onItemClick = { scope.launch { pagerState.animateScrollToPage(it) } },
                 backdrop = backdrop,
-                position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
                 // 显式给出底部让位，避免组件内部在「insets 还没到」时走 36dp 兜底、
                 // 之后又换成 8dp + inset 造成的整条底栏位移。
                 bottomPadding = maxOf(with(density) { bottomPx.toDp() }, 28.dp) + 8.dp,
@@ -289,8 +294,7 @@ private fun HyperPager(
             val slop = viewConfiguration.touchSlop
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                // 手势开始的页：快速轻扫最多翻一页（Compose 的 PagerSnapDistance.atMost(1)
-                // 同款语义）。用"当前页"算会在已经滑过一半时多翻一页。
+                // 手势起始页：快速轻扫最多翻一页（PagerSnapDistance.atMost(1) 同语义）。
                 val startPage = state.currentPage
                 val tracker = VelocityTracker()
                 tracker.addPosition(down.uptimeMillis, down.position)

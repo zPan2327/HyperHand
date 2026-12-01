@@ -291,6 +291,8 @@ internal fun IosLiquidGlassNavigationBar(
             },
             onDragStarted = { downPos ->
                 selfGesturing = true
+                // 按下就把"目标页"设成按到的 tab —— 这条 updateValue 同时承担两个职责：
+                // 给指示器一个平滑的目标，以及给 onDragStopped 提供 targetValue。
                 updateValue(indexAt(downPos.x).toFloat())
             },
             onDragStopped = {
@@ -299,7 +301,11 @@ internal fun IosLiquidGlassNavigationBar(
                     currentIndex = targetIndex
                     onItemClickUpdated(targetIndex)
                 }
-                updateValue(targetIndex.toFloat())
+                // 这里**不再** updateValue(targetIndex)：按下(onDragStarted)和拖动(onDrag)
+                // 已经把指示器驱动到目标了，再调一次会取消正在进行的那段 spring，
+                // 动画只剩最后几帧 —— 跨两页时尤其像瞬移/抽搐。
+                // 只有当目标与当前显示值仍有明显偏差（例如拖动被边界夹住）才补一次。
+                if (abs(value - targetIndex) > 0.05f) updateValue(targetIndex.toFloat())
                 animationScope.launch {
                     offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
                 }

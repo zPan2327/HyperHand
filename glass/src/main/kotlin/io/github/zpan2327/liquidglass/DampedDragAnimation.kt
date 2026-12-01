@@ -47,7 +47,9 @@ internal class DampedDragAnimation(
     val onDrag: DampedDragAnimation.(size: IntSize, dragAmount: Offset) -> Unit,
 ) {
 
-    private val valueAnimationSpec = spring(1f, 1000f, visibilityThreshold)
+    // 指示器位移曲线。原来 stiffness 1000：跨两页时不到 100ms 就走完，像瞬移。
+    // LSPosed 实测跨页点击时底栏平滑移动 12 帧（≈400ms），这里降到 400 对齐。
+    private val valueAnimationSpec = spring(1f, 400f, visibilityThreshold)
     private val velocityAnimationSpec = spring(0.5f, 300f, visibilityThreshold * 10f)
     private val pressProgressAnimationSpec = spring(1f, 1000f, 0.001f)
     private val scaleXAnimationSpec = spring(0.6f, 250f, 0.001f)

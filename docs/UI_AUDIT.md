@@ -560,3 +560,28 @@ LSPosed manager.apk 反编译 `kd2`/`od2`（`PagerSwipeElement`）证实它的�
 
 注：LSP 的点击（366ms）其实比它的滑动（500ms）更快；这里按用户"点击也要慢下来"的
 诉求统一成 500ms，若日后要严格对齐 LSP，点击可单独用 stiffness 450 左右。
+
+## 20. 指示器"抽搐"：三套动画抢同一个 Animatable（2026-12-01）
+
+用户反馈"指示器又开始抽搐了，概览↔关于最明显，像没同步或有多个判断机制"。判断完全正确。
+
+一次点击 tab 实际触发了 **三次** 对同一个 `Animatable` 的动画：
+
+1. `DampedDragAnimation.onDragStarted` → `updateValue(indexAt(按下位置))`
+   （底栏没有 clickable，普通点击一直走这套拖动手势）
+2. `onDragStopped` → 又 `updateValue(targetValue)`
+3. semantics `onClick` → `activateTab` → `animateToValue(...)`
+
+`Animatable` 内部有 `MutatorMutex`，后一次动画会取消前一次。于是指示器只有
+"最后几帧"真正播出来 —— 跨两页时几乎就是瞬移，观感即抽搐。
+
+修复（最小必要集）：
+- 保留 `onDragStarted` 的 `updateValue`（它同时负责设置 `targetValue`，
+  删掉会导致点击彻底失效 —— 一度踩过）；
+- **删掉 `onDragStopped` 里的那次 `updateValue`**，只在「目标与显示值偏差 > 0.05」
+  （拖动被边界夹住等）时才补一次；
+- `valueAnimationSpec` 由 `spring(1f, 1000f)` 降到 `spring(1f, 400f)`：
+  实测指示器跨两页移动由 2–3 帧（≈66ms）变为 16 帧（≈533ms），
+  LSPosed 同场景为 12 帧（≈400ms）。
+
+回归验证：横滑翻页、竖滑列表、点击 tab、底栏横向拖动均正常。

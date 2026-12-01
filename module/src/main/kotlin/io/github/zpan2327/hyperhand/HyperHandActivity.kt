@@ -180,6 +180,27 @@ private fun HyperHandApp(
         drawContent()
     }
     val pagerState = rememberPagerState(initialPage = startPage.coerceIn(0, 2), pageCount = { 3 })
+    // 底栏选中态的唯一来源。
+    //
+    // 直接用 `pagerState.currentPage` 时，"概览 → 关于"这种跨页跳转会出问题：
+    // 页面动画途中 currentPage 必然经过 1（设置），selectedIndex 于是连续变 0→1→2，
+    // 底栏内部每次变化都 `animateToValue`，而 Animatable 的 MutatorMutex 会取消上一个
+    // 动画 —— 指示器先朝"设置"走一截、被打断、再拐向"关于"，看起来就是抽搐。
+    //
+    // 拆成两条路径，保证"一次跳转只有一个目标值"：
+    // - 点击底栏：直接写最终目标页，动画期间屏蔽 currentPage 的干扰；
+    // - 手势拖动：仍按「过半即刷新」跟 currentPage（一次最多翻一页，不会跨页）。
+    var navIndex by remember { mutableIntStateOf(pagerState.currentPage) }
+    var clickTarget by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(pagerState.currentPage, clickTarget) {
+        if (clickTarget == null && navIndex != pagerState.currentPage) {
+            navIndex = pagerState.currentPage
+        }
+    }
+    // 兜底：页面落到点击目标后就解除屏蔽（动画被打断时也能恢复）。
+    LaunchedEffect(pagerState.settledPage) {
+        if (clickTarget != null && pagerState.settledPage == clickTarget) clickTarget = null
+    }
     val scope = rememberCoroutineScope()
     val overview by overviewVm.state.collectAsState()
     val settings by settingsVm.values.collectAsState()
@@ -250,9 +271,15 @@ private fun HyperHandApp(
                 // 拖动不足一半时 currentPage 不变，指示器纹丝不动（与 LSP 逐帧采样一致）；
                 // 过半后指示器 spring(1,1000) 比页面的 spring(320) 先到位，
                 // 所以"页面稳定时指示器已经到位"。
-                selectedIndex = pagerState.currentPage,
-                onItemClick = {
-                    scope.launch { pagerState.animateScrollToPage(it, animationSpec = PageSnapSpec) }
+                selectedIndex = navIndex,
+                onItemClick = { target ->
+                    // 先落选中态、再动页面：跨页跳转时指示器一步到位，不经过中间页。
+                    clickTarget = target
+                    navIndex = target
+                    scope.launch {
+                        pagerState.animateScrollToPage(target, animationSpec = PageSnapSpec)
+                        clickTarget = null
+                    }
                 },
                 backdrop = backdrop,
                 // 显式给出底部让位，避免组件内部在「insets 还没到」时走 36dp 兜底、

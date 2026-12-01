@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -37,8 +38,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -229,7 +234,12 @@ private fun HyperHandApp(
                 // 「手指一动底栏就窜过去」，这正是主观上"傻快/轻浮"的来源。
                 // 选中态只喂 settledPage，指示器归位交给组件内部的 animateToValue
                 // （press → spring(1,1000) → release，SonyPods 原版那条曲线）。
-                selectedIndex = pagerState.settledPage,
+                // LSP 的规则：**页面滑过 50% 就刷新指示器**，不等松手、也不等页面停稳。
+                // `currentPage` 正是"离视口中心最近的一页"，过半即翻 —— 用它驱动即可。
+                // 拖动不足一半时 currentPage 不变，指示器纹丝不动（与 LSP 逐帧采样一致）；
+                // 过半后指示器 spring(1,1000) 比页面的 spring(320) 先到位，
+                // 所以"页面稳定时指示器已经到位"。
+                selectedIndex = pagerState.currentPage,
                 onItemClick = { scope.launch { pagerState.animateScrollToPage(it) } },
                 backdrop = backdrop,
                 // 显式给出底部让位，避免组件内部在「insets 还没到」时走 36dp 兜底、
@@ -345,18 +355,23 @@ private fun HyperPager(
                     deltas?.close()
                     val job = dragJob
                     val vx = tracker.calculateVelocity().x
+                    val target = when {
+                        // 快速轻扫：位移可能不到半页，但意图明确，按速度补一页。
+                        vx < -900f -> startPage + 1
+                        vx > 900f -> startPage - 1
+                        // 慢速拖：currentPage 本来就是"离视口最近的一页"，直接吸它。
+                        else -> state.currentPage
+                    }.coerceIn(0, state.pageCount - 1)
                     // awaitEachGesture 是受限的 suspend scope，join/动画都要另起协程。
                     scope.launch {
                         // 等拖动会话结束再吸附，否则两次 scroll 会话互相取消。
                         job?.join()
-                        val target = when {
-                            // 快速轻扫：位移可能不到半页，但意图明确，按速度补一页。
-                            vx < -900f -> startPage + 1
-                            vx > 900f -> startPage - 1
-                            // 慢速拖：currentPage 本来就是"离视口最近的一页"，直接吸它。
-                            else -> state.currentPage
-                        }.coerceIn(0, state.pageCount - 1)
-                        state.animateScrollToPage(target)
+                        // 吸附曲线比 Pager 默认（stiffness 400 ≈ 430ms）更柔一档：
+                        // LSP 实测同手势翻页 15 帧（500ms），默认只有 13 帧，主观"唰一下就过去"。
+                        state.animateScrollToPage(
+                            target,
+                            animationSpec = spring(dampingRatio = 1f, stiffness = 320f),
+                        )
                     }
                 }
             }

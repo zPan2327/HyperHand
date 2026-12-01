@@ -526,3 +526,21 @@ LSPosed manager.apk 反编译 `kd2`/`od2`（`PagerSwipeElement`）证实它的�
 翻不了页。翻页判定仍走明确的 `animateScrollToPage(target)`。
 `state.dispatchRawDelta` 在 Pager 上实测不产生位移（返回 0），逐帧驱动只能用
 `state.scroll { }` + Channel 喂 `scrollBy`。
+
+## 18. 指示器刷新时机：过半即刷新（2026-12-01）
+
+用户指出 LSP 的真实规则：**页面滑过 50% 就刷新指示器**，不等松手、也不等页面停稳。
+
+这正好是 `PagerState.currentPage` 的语义（"离视口中心最近的一页"，过半即切换）。
+之前用 `settledPage`（必须等 spring 尾巴彻底停住）导致指示器晚 5 帧（166ms）才动 ——
+用户说的"慢半拍"。也曾试过"松手时回调目标页"，但那要求用户松手，不符合"过半即刷新"。
+
+最终实现：`selectedIndex = pagerState.currentPage`。
+
+真机验证（motionevent 分段拖动、不松手截图）：
+- 拖 33%（400px）：指示器仍在原页，纹丝不动 ✓
+- 拖 58%（700px）：指示器已到"设置"，且完全到位 ✓
+- 松手后保持在该位置 ✓
+
+另：页面吸附 spring 从默认 stiffness 400（≈433ms）调到 320（≈500ms），对齐 LSP 实测的
+15 帧（500ms）翻页时长，缓解"唰一下就过去"的观感。

@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -47,15 +46,15 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
  * 结构与它逐行对应：
  *
  * ```
- * LazyColumn(contentPadding = 12dp, verticalArrangement = spacedBy(12dp))
+ * LazyColumn(contentPadding = 26dp, verticalArrangement = spacedBy(12dp))
+ *   ├─ item  HyperPageHeading("概览")  —— 随 collapse 淡出，卡片边距与标题文字列对齐
  *   ├─ item  StatusGrid   —— 窄屏：左 1:1 状态卡 + 右列 2 张统计卡（各 weight 1）
  *   │              宽屏（≥600dp）：三张卡横排，高 112dp
- *   ├─ item  SmallTitle("系统信息")
- *   └─ item  InfoCard(systemInfo)
+ *   └─ item  InfoCard(systemInfo)   —— “系统信息”分组标题已按需求删除
  * ```
  *
  * 组件全部是 miuix 原生：`Card` / `CardDefaults.defaultColors` / `PressFeedbackType.Tilt`
- * / `SmallTitle` / `Text` / `MiuixTheme.textStyles`。页面里没有手绘控件。
+ * / `Text` / `MiuixTheme.textStyles`。页面里没有手绘控件。
  */
 @Composable
 fun OverviewPage(
@@ -98,32 +97,29 @@ fun OverviewPage(
                 .nestedScroll(behavior.nestedScrollConnection)
                 .layerBackdrop(barBackdrop),
             contentPadding = PaddingValues(
-                start = 12.dp,
+                // 26dp：与大标题的文字列对齐（标题自身不再有额外缩进），卡片边距=标题边距。
+                start = 26.dp,
                 // SonyPods: contentPadding.calculateTopPadding() + 12.dp
                 top = inner.calculateTopPadding() + 12.dp,
-                end = 12.dp,
+                end = 26.dp,
                 bottom = inner.calculateBottomPadding() + 16.dp + 96.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // 大标题：默认左上角大字，向上滚出屏幕后顶栏标题淡入（SonyPods 的交互）。
+            // 随 collapse 淡出：滑向顶栏时整块消失，不会以灰块形态糊在玻璃下（“散射”）。
             item {
                 HyperPageHeading(
                     title = stringResource(R.string.main_001),
                     subtitle = "",
+                    startInset = 0.dp,
+                    collapse = collapse,
                 )
             }
 
             item { StatusGrid(state = state, onOpenSettings = onOpenSettings) }
 
-            item {
-                SmallTitle(
-                    text = stringResource(R.string.ov_005),
-                    modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(start = 14.dp, top = 14.dp, end = 28.dp, bottom = 6.dp),
-                )
-            }
-
+            // “系统信息”分组标题已按需求删除，信息卡直接跟在状态网格后（间隔 12dp）。
             item { InfoCard(state = state) }
 
         }

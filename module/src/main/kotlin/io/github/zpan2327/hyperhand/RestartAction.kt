@@ -27,7 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.window.WindowDialog
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -118,7 +118,11 @@ suspend fun performScopeRestart(
  * （Mercury000/SonyPods，`app/src/main/java/dev/sonypods/ui/dialogs/RestartScopeDialog.kt`）。
  *
  * 逐处对齐：
- * - `OverlayDialog`（不是 `WindowDialog`）+ 标题/摘要；
+ * - `WindowDialog`（独立窗口）+ 标题/摘要 —— 内容布局仍是 SonyPods 的 1:1；
+ *   之前用 `OverlayDialog`，它的对话框宿主由 miuix `Scaffold` 提供（`LocalDialogStates`），
+ *   而本对话框挂在 Activity 层、所有 Scaffold 之外，注册进空宿主 → **根本不渲染**；
+ *   即便移进页面 Scaffold，同窗绘制又会被 Activity 层的液态底栏盖住（audit §13）。
+ *   `WindowDialog` 是独立窗口，两个问题都不存在（与设置页数字选择器同一方案）。
  * - 每个作用域一行：整行 `RoundedCornerShape(12.dp)` 裁剪 + `Role.Checkbox` 语义，
  *   标题用 `textStyles.headline1`，**勾选框在右侧**（`ToggleableState(checked)`）；
  * - 底部两个 `TextButton`，确认键用 `textButtonColorsPrimary()`。
@@ -135,11 +139,12 @@ fun RestartConfirmDialog(
         mutableStateOf(setOf("system", "com.android.systemui", "com.miui.home"))
     }
 
-    OverlayDialog(
+    WindowDialog(
         show = true,
         title = stringResource(R.string.main_041),
         summary = stringResource(R.string.main_042),
         onDismissRequest = onDismiss,
+        onDismissFinished = {},
     ) {
         Column(
             modifier = Modifier

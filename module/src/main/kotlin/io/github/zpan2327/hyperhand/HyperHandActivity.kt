@@ -201,12 +201,12 @@ private fun HyperHandApp(
 
         HyperGlassNavBar(
             items = rememberHyperNavItems(),
-            // 用 settledPage 而不是 currentPage：横滑过程中 currentPage 会在过半时
-            // 提前翻到目标页，指示器（水晶球）被「外部选中态」拽一下再被页面拖回来，
-            // 表现就是左右抽搐。settledPage 只在吸附完成后才变。
+            // selectedIndex 只负责选中态语义；指示器的连续运动由 position 逐帧跟随
+            // pager 的连续位置（currentPage + offsetFraction 是连续量）。
             selectedIndex = pagerState.settledPage,
             onItemClick = { scope.launch { pagerState.animateScrollToPage(it) } },
             backdrop = backdrop,
+            position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
             // 显式给出底部让位，避免组件内部在「insets 还没到」时走 36dp 兜底、
             // 之后又换成 8dp + inset 造成的整条底栏位移。
             bottomPadding = maxOf(with(density) { bottomPx.toDp() }, 28.dp) + 8.dp,

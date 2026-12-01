@@ -435,3 +435,17 @@ scaleX spring(0.6,250)、scaleY spring(0.7,250)；pressedScale = 78/56 = 1.39285
 结论：本项目此前的「帧轮询 position + isHeadingTo + selfGesturing + redrawSignal」
 都是偏离参考的自创驱动，是抽搐根源。本轮全部删除，恢复 SonyPods 原版：
 `selectedIndex`（宿主传 pager.settledPage）→ `LaunchedEffect` 一次性 `animateToValue`。
+
+## 15. 四项回归修复（2026-12-01 下午）
+
+1. **顶栏玻璃下的大标题"散射"**：实测灰块=大标题的模糊残影（25dp 均匀模糊 + surface@0.8
+   把大块深色文字糊成灰板）。修复：`HyperPageHeading` 随 collapse **快速淡出**
+   （alpha = 1-4t，约 13dp 滚动内归零，赶在触到玻璃前消失），由条体标题接力。
+2. **概览页布局**：删"系统信息"分组标题；LazyColumn contentPadding 12→26dp，
+   标题 startInset=0 —— 卡片边距与标题文字列对齐。
+3. **底栏慢半拍**：新增 `position`（pager 连续位置）逐帧 `updateValue` 泵送 ——
+   与手指拖拽同一原语，弹簧追目标的微滞后即阻尼跟手。selfGesturing/handoffPending
+   保证同一时刻单一驱动（松手后等 pager 追上再接管，交接不反拉）。
+4. **重启对话框不弹**：`OverlayDialog` 的宿主由 miuix Scaffold 提供（LocalDialogStates），
+   对话框挂在 Activity 层、Scaffold 之外 → 注册进空宿主、永不渲染。改 `WindowDialog`
+   （独立窗口，与设置页数字选择器同款），内容布局仍是 SonyPods 1:1。

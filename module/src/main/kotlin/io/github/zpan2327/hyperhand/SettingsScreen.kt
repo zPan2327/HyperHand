@@ -147,9 +147,11 @@ fun SettingsScreen(
             ),
         ) {
             // 大标题：默认左上角大字，向上滚出屏幕后顶栏标题淡入（SonyPods 的交互）。
+            // 随 collapse 淡出，避免大块文字滑进顶栏玻璃下糊成灰块。
             HyperPageHeading(
                 title = stringResource(R.string.main_002),
                 subtitle = stringResource(R.string.main_004),
+                collapse = collapse,
             )
 
             // ================================================== 1. 按键映射

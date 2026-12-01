@@ -200,19 +200,28 @@ fun HyperLargeTitle(
  * 之所以不放在 `SmallTopAppBar` 里，是因为那支组件只有 20sp 居中标题、
  * 且折叠时高度会变（会让 Scaffold 的 innerPadding 跟着变，内容被二次顶动）。
  *
- * 页容器已有 12dp 横向内边距，这里再加 14dp → 26dp，与旧 `TopBar` 的 titlePad 一致。
+ * [collapse] 非空时标题随折叠**淡出**：大块深色文字滑进顶栏玻璃下会糊成一团灰块
+ * （用户称“散射”），iOS/miuix 的大标题惯例是滑入条体前自行消失、由条体标题接力。
+ * 淡出必须在标题**触到玻璃前**归零（条体下方只有约 12dp 间隙，而 blur 采样还带十几 dp
+ * 余量），所以这里按 collapse 的前 ~1/4 快速淡完，而不是 1:1 跟随折叠。
+ *
+ * @param startInset 左侧额外缩进（dp）。为 0 时与页容器的卡片边距对齐。
  */
 @Composable
 fun HyperPageHeading(
     title: String,
     subtitle: String = "",
     modifier: Modifier = Modifier,
+    startInset: Dp = 14.dp,
+    collapse: Float = 0f,
 ) {
     val colors = hyperColors
+    val t = collapse.coerceIn(0f, 1f)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 14.dp, top = 10.dp, bottom = 16.dp),
+            .graphicsLayer { alpha = (1f - t * 4f).coerceIn(0f, 1f) }
+            .padding(start = startInset, top = 10.dp, bottom = 16.dp),
     ) {
         Text(
             text = title,

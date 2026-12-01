@@ -38,8 +38,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -201,9 +203,10 @@ private fun rememberGravityRotatedHighlight(
  *
  * When [backdrop] is null the bar falls back to a plain tinted pill (no glass sampling).
  *
- * 驱动与 SonyPods / LSPosed 管理器（反编译 `j30`）逐值一致：只有 [selectedIndex] 一个
- * 入口，切页时走 `animateToValue`（press → 弹簧 → release）一次性归位，没有逐帧外部
- * 位置通道 —— 外部通道与内部弹簧抢同一只 Animatable 就是「抽搐 + 延迟」的根源。
+ * 驱动与 SonyPods / LSPosed 管理器（反编译 `j30`）同源：内部只有 `press/release/updateValue`
+ * 三个原语，没有外部位置通道。[position] 提供时（HyperHand 横滑页面）用**同一个
+ * `updateValue` 原语**逐帧泵送页面位置 —— 和手指拖指示器走的是同一条弹簧追目标的路径，
+ * 不会出现两套驱动抢同一只 Animatable 的抽搐；页面滑动跟手、不慢半拍。
  */
 @Composable
 internal fun IosLiquidGlassNavigationBar(
@@ -212,6 +215,12 @@ internal fun IosLiquidGlassNavigationBar(
     onItemClick: (Int) -> Unit,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
+    /**
+     * 跟手的连续位置（0..tabsCount-1，如 `pagerState.currentPage + currentPageOffsetFraction`）。
+     * 非空时指示器逐帧跟随它（经 `updateValue` 的阻尼弹簧），[selectedIndex] 只负责语义/选中态。
+     * 为 null 时回到 SonyPods 原版行为：切页时一次性 `animateToValue` 归位。
+     */
+    position: () -> Float? = { null },
     /**
      * 覆盖底栏自身预留的底部内边距。为 null 时按系统导航栏 inset 自行计算。
      *
@@ -254,6 +263,10 @@ internal fun IosLiquidGlassNavigationBar(
     }
 
     var currentIndex by remember { mutableIntStateOf(selectedIndex) }
+    /** 手指在底栏上的手势窗口：期间位置归拖拽，页面位置不参与决策。 */
+    var selfGesturing by remember { mutableStateOf(false) }
+    /** 松手交接：等 pager 位置追上指示器再放开跟随，避免把已归位的弹簧往回拉。 */
+    var handoffPending by remember { mutableStateOf(false) }
     val onItemClickUpdated by rememberUpdatedState(onItemClick)
 
     fun indexAt(positionX: Float): Int {
@@ -277,6 +290,7 @@ internal fun IosLiquidGlassNavigationBar(
                 position.x in 0f..totalWidthPx
             },
             onDragStarted = { downPos ->
+                selfGesturing = true
                 updateValue(indexAt(downPos.x).toFloat())
             },
             onDragStopped = {
@@ -289,12 +303,16 @@ internal fun IosLiquidGlassNavigationBar(
                 animationScope.launch {
                     offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
                 }
+                handoffPending = true
+                selfGesturing = false
             },
             onDragCancelled = {
                 updateValue(currentIndex.toFloat())
                 animationScope.launch {
                     offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
                 }
+                handoffPending = true
+                selfGesturing = false
             },
             onDrag = { _, dragAmount ->
                 if (tabWidthPx > 0f && dragAmount.x != 0f) {
@@ -313,12 +331,43 @@ internal fun IosLiquidGlassNavigationBar(
         )
     }
 
-    // 与 SonyPods / LSPosed 管理器一致：选中项只在 settle 后变（宿主传 pager 的
-    // settledPage），变化时一次性 animateToValue（press → 弹簧 → release）。
+    // 页面位置连续跟随：经 `updateValue`（与手指拖拽同一原语）逐帧泵送，弹簧(1,1000)
+    // 追目标的极小滞后就是「阻尼跟手」，不存在慢半拍。同一时刻的唯一性由
+    // selfGesturing / handoffPending 保证：手势窗口内位置归拖拽；松手后等 pager
+    // 追上指示器（或指示器自行落位）再接管，交接处不会反向拉扯。
+    val latestPosition by rememberUpdatedState(position)
+    LaunchedEffect(dampedDrag) {
+        var last = Float.NaN
+        while (true) {
+            withFrameMillis {
+                val pos = latestPosition() ?: return@withFrameMillis
+                if (selfGesturing) return@withFrameMillis
+                if (handoffPending) {
+                    val pillSettled = abs(dampedDrag.value - dampedDrag.targetValue) < 0.001f
+                    val caughtUp = abs(pos - dampedDrag.value) < 0.05f
+                    if (pillSettled || caughtUp) {
+                        handoffPending = false
+                        last = Float.NaN
+                    } else {
+                        return@withFrameMillis
+                    }
+                }
+                if (pos != last) {
+                    last = pos
+                    dampedDrag.updateValue(pos)
+                }
+            }
+        }
+    }
+
+    // 选中项变化（无 position 驱动的场景）：与 SonyPods 一致，一次性 animateToValue 归位。
+    // 有 position 驱动时指示器已逐帧到位，不需要再补一段 press/弹簧/ release。
     LaunchedEffect(selectedIndex) {
         if (currentIndex != selectedIndex) {
             currentIndex = selectedIndex
-            dampedDrag.animateToValue(selectedIndex.toFloat())
+            if (latestPosition() == null) {
+                dampedDrag.animateToValue(selectedIndex.toFloat())
+            }
         }
     }
 

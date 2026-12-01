@@ -38,11 +38,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -203,6 +200,10 @@ private fun rememberGravityRotatedHighlight(
  * press-time refraction/lens effects and a specular highlight that follows gravity.
  *
  * When [backdrop] is null the bar falls back to a plain tinted pill (no glass sampling).
+ *
+ * 驱动与 SonyPods / LSPosed 管理器（反编译 `j30`）逐值一致：只有 [selectedIndex] 一个
+ * 入口，切页时走 `animateToValue`（press → 弹簧 → release）一次性归位，没有逐帧外部
+ * 位置通道 —— 外部通道与内部弹簧抢同一只 Animatable 就是「抽搐 + 延迟」的根源。
  */
 @Composable
 internal fun IosLiquidGlassNavigationBar(
@@ -212,12 +213,6 @@ internal fun IosLiquidGlassNavigationBar(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
     /**
-     * 跟手的连续位置（0..tabsCount-1）。非空时指示器**直接吸附**到它，
-     * 这是拖动期间的唯一驱动源（与 [selectedIndex] 互斥，避免两套驱动抢同一只
-     * Animatable 而抽搐）。为 null 时回到 [selectedIndex] 走自己的弹簧。
-     */
-    position: () -> Float? = { null },
-    /**
      * 覆盖底栏自身预留的底部内边距。为 null 时按系统导航栏 inset 自行计算。
      *
      * 嵌入到普通 View 里时（HyperHand 的底栏是 FrameLayout 的一个子 View，宿主已经用
@@ -225,18 +220,6 @@ internal fun IosLiquidGlassNavigationBar(
      * 明确给出。默认 null，LiquidDemo 的行为不变。
      */
     bottomPadding: Dp? = null,
-    /**
-     * 由宿主提供的「强制重画」信号。
-     *
-     * 宿主在页面滚动时只是 invalidate() 外层 View 的话，Compose 那张 AndroidComposeView
-     * 依旧是干净的，玻璃会僵在上一帧。这里用普通 Int：值变化会让 drawBackdrop 的
-     * lambda 参数变化、绘制节点被重建，从而真正重新采样背板。
-     *
-     * 曾经试过改成 `() -> Int`（绘制期读取，省掉每帧重组），实测玻璃背板不再实时刷新，
-     * 只有点底栏切换选中项才更新 —— 说明这条路在 drawBackdrop 的层录制里不可靠。
-     * 这里以「背景必须实时」为第一优先级，保持重组驱动。
-     */
-    redrawSignal: Int = 0,
 ) {
     // The app theme follows themeMode, not just the system setting — resolve dark from the
     // active color scheme so the glass tints match the page behind the bar.
@@ -271,11 +254,6 @@ internal fun IosLiquidGlassNavigationBar(
     }
 
     var currentIndex by remember { mutableIntStateOf(selectedIndex) }
-    /**
-     * 自身手势窗口。从按下到松手后一帧，宿主推来的跟手位置不参与决策 —— 否则「手指还在
-     * 底栏上拖、宿主的页面位置还停在上一页」两边会互相把指示器拽回去。
-     */
-    var selfGesturing by remember { mutableStateOf(false) }
     val onItemClickUpdated by rememberUpdatedState(onItemClick)
 
     fun indexAt(positionX: Float): Int {
@@ -299,7 +277,6 @@ internal fun IosLiquidGlassNavigationBar(
                 position.x in 0f..totalWidthPx
             },
             onDragStarted = { downPos ->
-                selfGesturing = true
                 updateValue(indexAt(downPos.x).toFloat())
             },
             onDragStopped = {
@@ -308,31 +285,15 @@ internal fun IosLiquidGlassNavigationBar(
                     currentIndex = targetIndex
                     onItemClickUpdated(targetIndex)
                 }
-                // 只在落点不在动画目标上时才重起弹簧：拖拽松手时目标还在手指处，需要改道
-                // 吸附到最近一格；纯点击时归位动画本来就在跑（且目标就是这一格），重启
-                // animateTo 虽然继承速度，但没必要多一次 mutate。
-                val stillSettling = !isExternallyDriven && targetValue == targetIndex.toFloat()
-                if (!stillSettling) {
-                    updateValue(targetIndex.toFloat())
-                }
+                updateValue(targetIndex.toFloat())
                 animationScope.launch {
                     offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
-                }
-                // 延一帧再放开：这一帧里宿主刚把跟手值收回、页面才开始滚动，立刻放开会让
-                // 还没清掉的旧位置把指示器拉回起点。
-                animationScope.launch {
-                    withFrameMillis { }
-                    selfGesturing = false
                 }
             },
             onDragCancelled = {
                 updateValue(currentIndex.toFloat())
                 animationScope.launch {
                     offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
-                }
-                animationScope.launch {
-                    withFrameMillis { }
-                    selfGesturing = false
                 }
             },
             onDrag = { _, dragAmount ->
@@ -352,36 +313,12 @@ internal fun IosLiquidGlassNavigationBar(
         )
     }
 
-    // 指示器的驱动规则（**同一时刻只有一条通道**，这是不抽搐的关键）：
-    //
-    //   1. 手指在底栏上拖  ->  selfGesturing，位置归拖拽；
-    //   2. 宿主给了 position（页面横滑/切页动画期间）-> snapToValue，逐帧吸附；
-    //   3. 其余时间        -> 跟 selectedIndex，用弹簧归位。
-    //
-    // 用 **withFrameMillis 轮询 lambda** 而不是 snapshotFlow 参数：参数每帧变会让
-    // 宿主整棵组合树重组，Compose 跟不上就是「延迟 + 抽搐」。lambda 在帧回调里读
-    // pagerState，完全不经过组合。
-    val latestPosition by rememberUpdatedState(position)
-    val latestSelected by rememberUpdatedState(selectedIndex)
-    LaunchedEffect(dampedDrag) {
-        while (true) {
-            withFrameMillis {
-                if (selfGesturing) return@withFrameMillis
-                val hostPos = latestPosition()
-                if (hostPos != null) {
-                    dampedDrag.snapToValue(hostPos)
-                } else {
-                    val sel = latestSelected
-                    if (currentIndex != sel) currentIndex = sel
-                    val target = sel.toFloat()
-                    // 已经在朝这一格走就不要再启动一次：重复启动 = 弹簧重启 = 抽搐。
-                    if (!dampedDrag.isHeadingTo(target) &&
-                        kotlin.math.abs(dampedDrag.value - target) > 0.001f
-                    ) {
-                        dampedDrag.animateToValue(target)
-                    }
-                }
-            }
+    // 与 SonyPods / LSPosed 管理器一致：选中项只在 settle 后变（宿主传 pager 的
+    // settledPage），变化时一次性 animateToValue（press → 弹簧 → release）。
+    LaunchedEffect(selectedIndex) {
+        if (currentIndex != selectedIndex) {
+            currentIndex = selectedIndex
+            dampedDrag.animateToValue(selectedIndex.toFloat())
         }
     }
 
@@ -522,8 +459,6 @@ internal fun IosLiquidGlassNavigationBar(
                                     },
                                     highlight = { baseHighlight.value.copy(alpha = 0.75f) },
                                     layerBlock = {
-                                        @Suppress("UNUSED_EXPRESSION")
-                                        redrawSignal
                                         val width = size.width.coerceAtLeast(1f)
                                         val s = lerp(1f, 1f + 16.dp.toPx() / width, dampedDrag.pressProgress)
                                         scaleX = s
@@ -566,13 +501,6 @@ internal fun IosLiquidGlassNavigationBar(
                                 backdrop = backdrop,
                                 shape = { pillShape },
                                 effects = {
-                                    // 这一层是「隐藏的图标层」，它被 layerBackdrop 录进 tabsBackdrop，
-                                    // 指示器再把 tabsBackdrop 叠在页面背板上当参照物。录层只在节点重画时
-                                    // 才刷新（LayerBackdropNode.draw -> recordLayer），而节点平时不会因为
-                                    // 页面滚动而失效，所以拖动过一次底栏之后，选中项的背景就定格在那一刻。
-                                    // 捕获宿主的滚动信号，让这一层跟着滚动一起重建。
-                                    @Suppress("UNUSED_EXPRESSION")
-                                    redrawSignal
                                     // 按压时 lens 会放大到折射 14dp + 色散，圆角处取样的越界量比
                                     // 自动算出来的 24dp 更大；Compose 的 LayerBackdrop 有整窗内容
                                     // 兜底，这里的背板只有本层，越界就会采样到透明（角落出现黑楔形）。
@@ -611,10 +539,6 @@ internal fun IosLiquidGlassNavigationBar(
                                 backdrop = combinedBackdrop,
                                 shape = { pillShape },
                                 effects = {
-                                    // 指示器也要跟着宿主的滚动信号重建绘制节点，否则页面滚动时
-                                    // 只有底栏本体在重新采样，选中项那块玻璃会僵在上一帧。
-                                    @Suppress("UNUSED_EXPRESSION")
-                                    redrawSignal
                                     // 同上：按压折射 + 色散在圆角处会取样到圆角外，背板只有本层，
                                     // 必须留足余量，否则角落出现黑楔形。
                                     padding = maxOf(padding, 40.dp.toPx())

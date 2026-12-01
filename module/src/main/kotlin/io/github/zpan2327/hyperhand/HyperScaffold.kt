@@ -26,9 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.ProgressiveBlur
-import top.yukonga.miuix.kmp.blur.progressiveBlur
-import top.yukonga.miuix.kmp.blur.drawBackdrop
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurDefaults
+import top.yukonga.miuix.kmp.blur.textureBlur
 
 /**
  * 页面骨架 —— **MIUIX 的 [Scaffold] + [SmallTopAppBar]**，每页各一套。
@@ -84,9 +84,12 @@ fun HyperScaffold(
     } else {
         (t / 0.12f).coerceIn(0f, 1f)
     }
-    // 有背板时底色只需要压住模糊，不要再叠到 0.9（会看不出模糊）。
+    // 有背板时按 LSPosed 管理器 2.2.2 的顶栏配方（manager.apk 反编译 y.java/aq3.f/vh2.J）：
+    // 条体自身 Color.Transparent，玻璃 = textureBlur **均匀** 25dp + surface@0.8 SrcOver。
+    // （反编译全 apk 找不到 ProgressiveBlur —— 之前 progressiveBlur(64,32,Top)+bg×0.52
+    // 是想当然的渐进配方，所以一直不像。）
     val barAlpha = if (backdrop != null) {
-        if (plain) solid * 0.52f else solid * 0.52f
+        0f
     } else {
         if (plain) solid else solid * 0.90f
     }
@@ -101,14 +104,18 @@ fun HyperScaffold(
                 title = title,
                 scrollBehavior = scrollBehavior,
                 modifier = if (backdrop != null) {
-                    Modifier.drawBackdrop(
+                    // LSPosed 顶栏配方（反编译 vh2.J → miuix textureBlur）：
+                    // 均匀 25dp 模糊 + BlendColorEntry(surface @ 0.8, SrcOver) + 默认噪点 0.0045，
+                    // shape = RectangleShape（ks(3) 的 toString 即 "RectangleShape"）。
+                    Modifier.textureBlur(
                         backdrop = backdrop,
-                        shape = { RectangleShape },
-                        // LSPosed 的顶栏是「大半径 + 渐进」：上缘糊得最狠，往下逐渐变清，
-                        // 所以看不到一条硬边。这里用 miuix 的 progressiveBlur(.Top) 同款。
-                        effects = {
-                            progressiveBlur(64.dp.toPx(), 32.dp.toPx(), ProgressiveBlur.Top)
-                        },
+                        shape = RectangleShape,
+                        blurRadius = 25f,
+                        colors = BlurDefaults.blurColors(
+                            blendColors = listOf(
+                                BlendColorEntry(color = colors.bg.copy(alpha = 0.8f)),
+                            ),
+                        ),
                     )
                 } else {
                     Modifier

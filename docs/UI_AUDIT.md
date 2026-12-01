@@ -403,3 +403,35 @@ pager 停下后又 `animateToValue(selectedIndex)` —— 两套驱动抢同一�
 上游组件**没有**这个入口：只有 `selectedIndex` 入参 + `onTabSelected` 回调，
 位置动画全部内部完成。本轮把 `position` 从组件、包装层、宿主三处删干净，
 恢复成上游契约。复测：来回滑 3 轮后底栏区域像素零差异。
+
+## 14. manager.apk / SonyPods 反编译实证（2026-12-01）
+
+用户反馈「顶栏不像、底栏仍抽搐」后，对 LSPosed manager.apk（2.2.2/7954）做 jadx
+反编译，并对照 SonyPods 源码，拿到了两条硬结论：
+
+### 14.1 顶栏模糊 = 均匀 textureBlur 25dp + surface@0.8（不是渐进！）
+
+链路：`y.java`（SmallTopAppBar 组合，标题淡入 `(t-0.35)/0.65`）→ `aq3.f`（模糊开关，
+关=纯色 surface、开=Transparent）→ `vh2.J` → miuix `textureBlur`：
+
+| 参数 | 反编译值 | 之前错误值 |
+|---|---|---|
+| 模糊 | textureBlur **均匀 25dp**（`rg2.J(f,0,150)` 夹取；dp×density） | progressiveBlur(64dp, 32dp, Top) |
+| 混合层 | `BlendColorEntry(surface @ 0.8, SrcOver)`（mode=3 即 SrcOver） | 条体色 bg×0.52 |
+| 噪点 | 0.0045（= BlurDefaults.NoiseCoefficient，同默认） | — |
+| shape | RectangleShape（`ks(3).toString() == "RectangleShape"`） | 同 |
+| 条体底色 | 模糊开启时 **Color.Transparent**（`st.g = Color(0)`） | bg×0.52 |
+
+全 apk 无 `ProgressiveBlur`/`startFraction` 符号（toString 字符串会保留，可搜证）——
+之前「上糊下清渐进」的配方是想当然，所以一直不像。
+
+### 14.2 底栏 DampedDragAnimation（`j30.java`）与 SonyPods 逐值一致
+
+弹簧：value spring(1,1000)、velocity spring(0.5,300)、press spring(1,1000)、
+scaleX spring(0.6,250)、scaleY spring(0.7,250)；pressedScale = 78/56 = 1.3928572。
+原语只有 `press()/release()/updateValue()`，**没有 externalValue/snapToValue 外部通道**。
+高光 `vk`（BloomStroke）参数与 SonyPods `iosIndicatorSpecular` 完全相同。
+
+结论：本项目此前的「帧轮询 position + isHeadingTo + selfGesturing + redrawSignal」
+都是偏离参考的自创驱动，是抽搐根源。本轮全部删除，恢复 SonyPods 原版：
+`selectedIndex`（宿主传 pager.settledPage）→ `LaunchedEffect` 一次性 `animateToValue`。

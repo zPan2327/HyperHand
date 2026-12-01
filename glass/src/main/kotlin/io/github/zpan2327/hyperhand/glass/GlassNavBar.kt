@@ -29,8 +29,8 @@ import top.yukonga.miuix.kmp.theme.lightColorScheme
  * - 桥里的 `onContentScrolled()` 是为了解决「宿主 invalidate() 只会让父 View 的 RenderNode
  *   变脏，Compose 那张 AndroidComposeView 仍是干净的，玻璃僵在上一帧」。全 Compose 之后
  *   底栏与内容在同一棵树上，内容变化自然会走到 draw 阶段，这个信号可以彻底删掉。
- * - 桥里的 `redrawSignal` 仍然保留成参数：`IosLiquidGlassNavigationBar` 内部还在读它，
- *   全 Compose 场景传 0 即可（默认值）。
+ * - 桥里的 `redrawSignal` 已随「全 Compose」删除：内容与底栏在同一棵树上，
+ *   玻璃背板由 Compose 的层录制自动刷新，不再需要宿主传重画信号。
  *
  * 玻璃渲染本体的 `IosLiquidGlassNavigationBar`、`Lens`、`Vibrancy`、`InnerShadow`、
  * `InteractiveHighlight`、`DampedDragAnimation` **一行未改**。
@@ -48,7 +48,6 @@ fun HyperGlassNavBar(
     onItemClick: (Int) -> Unit,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
-    position: () -> Float? = { null },
     bottomPadding: Dp? = null,
     accent: Color? = null,
     isDark: Boolean = isNight(),
@@ -67,7 +66,6 @@ fun HyperGlassNavBar(
             selectedIndex = selectedIndex,
             onItemClick = onItemClick,
             backdrop = backdrop,
-            position = position,
             bottomPadding = bottomPadding,
             // 胶囊在这个 Composable 里是顶格画的，按下时容器整体放大 + 10dp 投影。
             // 没有余量时胶囊顶边会被宿主边界削平成一条直线（桥的注释里记过这个坑）。

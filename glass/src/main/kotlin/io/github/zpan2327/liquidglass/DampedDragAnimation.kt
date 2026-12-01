@@ -10,9 +10,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
@@ -71,32 +68,14 @@ internal class DampedDragAnimation(
     private var pressJob: Job? = null
     private var releaseJob: Job? = null
 
-    /**
-     * 外部直接驱动的位置（宿主横滑页面时的跟手位置），NaN = 未被外部驱动。
-     *
-     * 「每帧给一个新值」不能走 Animatable（每帧起协程 snapTo 有调度延迟，会抖），但**必须是
-     * snapshot state**：graphicsLayer/drawBackdrop 这些块是靠读到的 state 失效来重跑的，
-     * 写普通字段不会通知任何人 —— 表现就是页面在滑、药丸纹丝不动（宿主每帧都调到了
-     * snapToValue，链路全通，唯独绘制端不知道值变了）。
-     */
-    private var externalValue by mutableFloatStateOf(Float.NaN)
-
     private val velocityTracker = VelocityTracker()
 
     private val startMark = TimeSource.Monotonic.markNow()
 
     private fun nowMillis(): Long = startMark.elapsedNow().inWholeMilliseconds
 
-    val value: Float get() {
-        val ext = externalValue
-        return if (ext.isNaN()) valueAnimation.value else ext
-    }
-    val targetValue: Float get() {
-        val ext = externalValue
-        return if (ext.isNaN()) valueAnimation.targetValue else ext
-    }
-    /** 是否正被外部（宿主横滑页面）直接驱动。 */
-    val isExternallyDriven: Boolean get() = !externalValue.isNaN()
+    val value: Float get() = valueAnimation.value
+    val targetValue: Float get() = valueAnimation.targetValue
     // 连点/快速来回拖时 press/release 协程互相 cancel，spring 可能短暂越过 [0,1]；
     // 不 clamp 会让折射量、高光 alpha、内阴影半径取到错配的中间态，叠加出黑边。
     // 与 InteractiveHighlight 的取值保持一致。
@@ -133,24 +112,10 @@ internal class DampedDragAnimation(
         pressJob?.cancel()
         velocityTracker.resetTracking()
         pressJob = animationScope.launch {
-            detachExternal()
             launch { pressProgressAnimation.animateTo(1f, pressProgressAnimationSpec) }
             launch { scaleXAnimation.animateTo(pressedScale, scaleXAnimationSpec) }
             launch { scaleYAnimation.animateTo(pressedScale, scaleYAnimationSpec) }
         }
-    }
-
-    /**
-     * 交接：外部驱动让位给内部动画。
-     *
-     * 先把 Animatable 钉到外部位置，再撤销 [externalValue] —— 顺序反过来会有一帧读到
-     * Animatable 的陈旧值，指示器会闪回上一次动画的落点。
-     */
-    private suspend fun detachExternal() {
-        val ext = externalValue
-        if (ext.isNaN()) return
-        valueAnimation.snapTo(ext.coerceIn(valueRange))
-        externalValue = Float.NaN
     }
 
     fun release() {
@@ -170,37 +135,13 @@ internal class DampedDragAnimation(
     fun updateValue(value: Float) {
         val targetValue = value.coerceIn(valueRange)
         animationScope.launch {
-            detachExternal()
             valueAnimation.animateTo(targetValue, valueAnimationSpec) { updateVelocity() }
         }
     }
 
-    /**
-     * 直接把位置钉到 [value]，用于宿主的连续跟手（例如横滑页面时的页面位置）。
-     *
-     * 只写一个普通字段，不起协程、不做动画 —— 每帧一个 [value] 的语义本来就是「立刻到这儿」。
-     */
-    fun snapToValue(value: Float) {
-        externalValue = value.coerceIn(valueRange)
-        // 值同时写回 Animatable：撤销外部驱动时动画从当前位置接着走，不闪跳。
-        // snapTo 是 suspend，这里只在已有外部值时才需要 —— 首帧在 detachExternal 里兜底。
-    }
-
-    /**
-     * 是否已经「正在朝 target 走」——已有动画在跑且目标就是 target。
-     *
-     * 没有这个判断时，宿主每帧调 [animateToValue] 会经 `mutatorMutex` 把弹簧**整只重启**，
-     * 表现就是指示器慢吞吞地挪（延迟）并在起点附近来回蹭（抽搐）。
-     */
-    fun isHeadingTo(target: Float): Boolean =
-        !isExternallyDriven &&
-            valueAnimation.isRunning &&
-            kotlin.math.abs(valueAnimation.targetValue - target) < 0.001f
-
     fun animateToValue(value: Float) {
         animationScope.launch {
             mutatorMutex.mutate {
-                detachExternal()
                 press()
                 val targetValue = value.coerceIn(valueRange)
                 launch { valueAnimation.animateTo(targetValue, valueAnimationSpec) }

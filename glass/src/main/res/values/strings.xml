@@ -155,7 +155,7 @@
     <!-- 引用与致谢（关于页 → 引用，二级页面） -->
     <string name="cr_title">引用与致谢</string>
     <string name="cr_subtitle">HyperHand 的界面与实现参考了这些开源项目</string>
-    <string name="cr_intro">下面是源码里实际引用到的项目，点击任意一项可打开对应仓库。</string>
+    <string name="cr_intro">以下项目为界面与实现的参考来源，点击任意一项可打开对应仓库。</string>
     <string name="cr_miuix_title">Miuix</string>
     <string name="cr_miuix_summary">compose-miuix-ui/miuix · 组件与设计规格来源 · Apache-2.0</string>
     <string name="cr_liquidglass_title">AndroidLiquidGlass</string>

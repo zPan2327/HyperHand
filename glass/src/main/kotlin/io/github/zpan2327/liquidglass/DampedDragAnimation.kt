@@ -186,6 +186,17 @@ internal class DampedDragAnimation(
         // snapTo 是 suspend，这里只在已有外部值时才需要 —— 首帧在 detachExternal 里兜底。
     }
 
+    /**
+     * 是否已经「正在朝 target 走」——已有动画在跑且目标就是 target。
+     *
+     * 没有这个判断时，宿主每帧调 [animateToValue] 会经 `mutatorMutex` 把弹簧**整只重启**，
+     * 表现就是指示器慢吞吞地挪（延迟）并在起点附近来回蹭（抽搐）。
+     */
+    fun isHeadingTo(target: Float): Boolean =
+        !isExternallyDriven &&
+            valueAnimation.isRunning &&
+            kotlin.math.abs(valueAnimation.targetValue - target) < 0.001f
+
     fun animateToValue(value: Float) {
         animationScope.launch {
             mutatorMutex.mutate {

@@ -48,7 +48,7 @@ fun HyperGlassNavBar(
     onItemClick: (Int) -> Unit,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
-    position: Float? = null,
+    position: () -> Float? = { null },
     bottomPadding: Dp? = null,
     accent: Color? = null,
     isDark: Boolean = isNight(),

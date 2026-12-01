@@ -216,7 +216,7 @@ internal fun IosLiquidGlassNavigationBar(
      * 这是拖动期间的唯一驱动源（与 [selectedIndex] 互斥，避免两套驱动抢同一只
      * Animatable 而抽搐）。为 null 时回到 [selectedIndex] 走自己的弹簧。
      */
-    position: Float? = null,
+    position: () -> Float? = { null },
     /**
      * 覆盖底栏自身预留的底部内边距。为 null 时按系统导航栏 inset 自行计算。
      *
@@ -358,31 +358,31 @@ internal fun IosLiquidGlassNavigationBar(
     //   2. 宿主给了 position（页面横滑/切页动画期间）-> snapToValue，逐帧吸附；
     //   3. 其余时间        -> 跟 selectedIndex，用弹簧归位。
     //
-    // 之前抽搐的根因是 2 与 3 同时生效：横滑过半时 selectedIndex 提前翻到目标页，
-    // animateToValue 起飞，而手指还在拖 -> 两股力来回拽同一只 Animatable。
+    // 用 **withFrameMillis 轮询 lambda** 而不是 snapshotFlow 参数：参数每帧变会让
+    // 宿主整棵组合树重组，Compose 跟不上就是「延迟 + 抽搐」。lambda 在帧回调里读
+    // pagerState，完全不经过组合。
     val latestPosition by rememberUpdatedState(position)
     val latestSelected by rememberUpdatedState(selectedIndex)
     LaunchedEffect(dampedDrag) {
-        snapshotFlow { Triple(latestPosition, latestSelected, selfGesturing) }
-            .collect { (hostPos, sel, self) ->
-                when {
-                    self -> Unit
-                    hostPos != null -> {
-                        // 拖动/动画期间：唯一驱动，直接吸附。
-                        dampedDrag.snapToValue(hostPos)
-                    }
-                    else -> {
-                        if (currentIndex != sel) currentIndex = sel
-                        // 按下时 onDragStarted 已经启动了朝这一格的归位动画，宿主 select 回来
-                        // 再起一次会把速度清零、从当前位置重新加速 —— 视觉上就是「顿一下再窜出去」。
-                        val alreadyHeading = !dampedDrag.isExternallyDriven &&
-                            dampedDrag.targetValue == sel.toFloat()
-                        if (!alreadyHeading && kotlin.math.abs(dampedDrag.value - sel) > 0.01f) {
-                            dampedDrag.animateToValue(sel.toFloat())
-                        }
+        while (true) {
+            withFrameMillis {
+                if (selfGesturing) return@withFrameMillis
+                val hostPos = latestPosition()
+                if (hostPos != null) {
+                    dampedDrag.snapToValue(hostPos)
+                } else {
+                    val sel = latestSelected
+                    if (currentIndex != sel) currentIndex = sel
+                    val target = sel.toFloat()
+                    // 已经在朝这一格走就不要再启动一次：重复启动 = 弹簧重启 = 抽搐。
+                    if (!dampedDrag.isHeadingTo(target) &&
+                        kotlin.math.abs(dampedDrag.value - target) > 0.001f
+                    ) {
+                        dampedDrag.animateToValue(target)
                     }
                 }
             }
+        }
     }
 
     fun activateTab(index: Int) {

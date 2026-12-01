@@ -23,12 +23,16 @@ import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.state.ToggleableState
 import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.window.WindowDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -110,96 +114,100 @@ suspend fun performScopeRestart(
 }
 
 /**
- * 重启作用域对话框 —— **三个作用域**，与 `META-INF/xposed/scope.list` 一一对应：
- * 系统框架（system_server）/ 系统界面 / 小米桌面。
+ * 重启作用域对话框 —— **SonyPods `RestartScopeDialog.kt` 的 1:1 移植**
+ * （Mercury000/SonyPods，`app/src/main/java/dev/sonypods/ui/dialogs/RestartScopeDialog.kt`）。
  *
- * 之前这里只写了一个笼统的「重启」按钮，没有作用域选择，看起来就只剩两个作用域。
- * 现在按旧 `MainActivity.restartScopes()` 的语义恢复：勾选后按下面的优先级执行
- * （system 优先，其次 sysui+home，再次单选）。
+ * 逐处对齐：
+ * - `OverlayDialog`（不是 `WindowDialog`）+ 标题/摘要；
+ * - 每个作用域一行：整行 `RoundedCornerShape(12.dp)` 裁剪 + `Role.Checkbox` 语义，
+ *   标题用 `textStyles.headline1`，**勾选框在右侧**（`ToggleableState(checked)`）；
+ * - 底部两个 `TextButton`，确认键用 `textButtonColorsPrimary()`。
+ *
+ * 作用域与 `META-INF/xposed/scope.list` 一一对应：系统框架 / 系统界面 / 小米桌面。
  */
 @Composable
 fun RestartConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: (Set<String>) -> Unit,
 ) {
-    var system by remember { mutableStateOf(true) }
-    var sysui by remember { mutableStateOf(true) }
-    var home by remember { mutableStateOf(true) }
+    // 默认三项全选（SonyPods 的做法：进入时默认全选）。
+    var selected by remember {
+        mutableStateOf(setOf("system", "com.android.systemui", "com.miui.home"))
+    }
 
-    WindowDialog(
+    OverlayDialog(
         show = true,
         title = stringResource(R.string.main_041),
         summary = stringResource(R.string.main_042),
         onDismissRequest = onDismiss,
-        onDismissFinished = {},
     ) {
-        Column(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             ScopeRow(
                 label = stringResource(R.string.main_005),
-                checked = system,
-                onCheckedChange = { system = it },
+                checked = "system" in selected,
+                onClick = { selected = if ("system" in selected) selected - "system" else selected + "system" },
             )
             ScopeRow(
                 label = stringResource(R.string.main_006),
-                checked = sysui,
-                onCheckedChange = { sysui = it },
+                checked = "com.android.systemui" in selected,
+                onClick = { selected = if ("com.android.systemui" in selected) selected - "com.android.systemui" else selected + "com.android.systemui" },
             )
             ScopeRow(
                 label = stringResource(R.string.main_007),
-                checked = home,
-                onCheckedChange = { home = it },
+                checked = "com.miui.home" in selected,
+                onClick = { selected = if ("com.miui.home" in selected) selected - "com.miui.home" else selected + "com.miui.home" },
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                TextButton(
-                    text = stringResource(android.R.string.cancel),
-                    modifier = Modifier.weight(1f),
-                    onClick = onDismiss,
-                )
-                TextButton(
-                    text = stringResource(R.string.main_043),
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        val picked = buildSet {
-                            if (system) add("system")
-                            if (sysui) add("com.android.systemui")
-                            if (home) add("com.miui.home")
-                        }
-                        onConfirm(picked)
-                    },
-                )
-            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextButton(
+                text = stringResource(android.R.string.cancel),
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                text = stringResource(R.string.main_043),
+                onClick = { onConfirm(selected) },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
         }
     }
 }
 
-/** 作用域勾选行：miuix `Checkbox` + 标题。 */
+/** SonyPods 的 `RestartScopeRow`：整行可点（Role.Checkbox），标题在左、勾选框在右。 */
 @Composable
 private fun ScopeRow(
     label: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = { onCheckedChange(!checked) })
-            .padding(vertical = 8.dp),
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Checkbox, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(
-            state = if (checked) ToggleableState.On else ToggleableState.Off,
-            onClick = { onCheckedChange(!checked) },
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                color = MiuixTheme.colorScheme.onSurface,
+                style = MiuixTheme.textStyles.headline1,
+            )
+        }
         Spacer(Modifier.width(12.dp))
-        Text(
-            text = label,
-            fontSize = 16.sp,
-            color = MiuixTheme.colorScheme.onSurface,
+        Checkbox(
+            state = ToggleableState(checked),
+            onClick = onClick,
         )
     }
 }

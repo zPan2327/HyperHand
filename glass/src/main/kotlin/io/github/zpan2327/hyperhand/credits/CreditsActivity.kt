@@ -74,10 +74,22 @@ class CreditsActivity : ComponentActivity() {
         SmartKeyScaffold(
             title = stringResource(R.string.cr_title),
             largeTitle = stringResource(R.string.cr_title),
-            subtitle = stringResource(R.string.cr_subtitle),
+            // 说明文字放回卡片里，不在大标题下直接铺一段文字。
+            subtitle = "",
             onBack = { finish() },
         ) { padding, behavior ->
             SmartKeyScaffoldContent(padding, behavior) {
+                Card(modifier = Modifier.fillMaxWidth(), pressFeedbackType = PressFeedbackType.None) {
+                    Text(
+                        text = stringResource(R.string.cr_intro),
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    )
+                }
+
+                CardGap()
+
                 Card(modifier = Modifier.fillMaxWidth(), pressFeedbackType = PressFeedbackType.None) {
                     Projects.forEachIndexed { index, p ->
                         if (index > 0) SkRowDivider(startIndent = 16)

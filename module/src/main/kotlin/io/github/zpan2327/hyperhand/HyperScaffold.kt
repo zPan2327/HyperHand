@@ -26,7 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.blur
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
+import top.yukonga.miuix.kmp.blur.progressiveBlur
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 
 /**
@@ -85,7 +86,7 @@ fun HyperScaffold(
     }
     // 有背板时底色只需要压住模糊，不要再叠到 0.9（会看不出模糊）。
     val barAlpha = if (backdrop != null) {
-        if (plain) solid * 0.55f else solid * 0.55f
+        if (plain) solid * 0.52f else solid * 0.52f
     } else {
         if (plain) solid else solid * 0.90f
     }
@@ -103,7 +104,11 @@ fun HyperScaffold(
                     Modifier.drawBackdrop(
                         backdrop = backdrop,
                         shape = { RectangleShape },
-                        effects = { blur(24.dp.toPx()) },
+                        // LSPosed 的顶栏是「大半径 + 渐进」：上缘糊得最狠，往下逐渐变清，
+                        // 所以看不到一条硬边。这里用 miuix 的 progressiveBlur(.Top) 同款。
+                        effects = {
+                            progressiveBlur(64.dp.toPx(), 32.dp.toPx(), ProgressiveBlur.Top)
+                        },
                     )
                 } else {
                     Modifier

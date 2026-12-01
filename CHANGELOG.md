@@ -2,6 +2,33 @@
 
 所有值得注意的改动都会记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [3.4.9] - 2026-12-01
+
+> versionCode 30409，可直接覆盖安装 3.4.8（30408）。
+
+### 修复
+- **横滑与竖滑"打架"**：Compose 的 `scrollable` 在**首次超过 touch slop 的方向**上锁定、之后不再改判，
+  斜着滑时谁先摸到 slop 谁赢 —— 想上下滚却横移一下，或想切页列表先滚一段。改为在
+  `PointerEventPass.Initial` 逐帧比较 `|dx| > |dy|`（与 LSPosed 管理器 `PagerSwipeElement` 同规则），
+  水平严格占优才接管并消费事件，垂直占优立刻放手、Pager 全程不动。
+- **底栏指示器抽搐**：一次点击 tab 实际触发了三次对同一个 `Animatable` 的动画
+  （`onDragStarted.updateValue` → `onDragStopped.updateValue` → semantics `onClick`），
+  `MutatorMutex` 互相取消，只剩最后几帧 —— 跨两页（概览↔关于）时就是瞬移。删掉抬起时重复的那次。
+- **概览页开关状态有时不刷新**：设置页 `commit()` 只发广播，真正写 `Settings.Global` 的是 SystemUI
+  里的模块；模块没跑/广播丢失就写不进去，且 `Cfg.get()` 有 800ms 缓存。改为概览页直接读设置页的
+  `StateFlow`，`ContentObserver` 回调里先 `Cfg.invalidate()`。
+- **关闭「单手模式增强」显示"模块未启用"**：`K_ENABLED` 历史上承载的就是这个功能开关，却被当成
+  "模块是否启用"来判断状态卡。改为只看模块心跳。
+
+### 变更
+- **底栏指示器的刷新时机**：不再逐帧跟随手指（LSPosed 实测拖动时指示器纹丝不动、x 抖动 ≤1px），
+  改为**页面滑过 50% 才刷新**（`pagerState.currentPage`），页面停稳时指示器早已到位。
+- **页面切换节奏统一为 500ms**：手势松手、点底栏、概览页"打开设置"共用同一条吸附曲线
+  （`spring(stiffness 320)`，对齐 LSPosed 实测 15 帧）；此前点击走 Pager 默认 400，显得更急。
+- **设置页列表**：`Column + verticalScroll` 改 `LazyColumn`（前者测量拿到无限高度约束，
+  节点尺寸等于内容总高度，玻璃背板每次滚动都要重录整块）。
+- **顶栏模糊降采样**：`downscaleFactor = 2`，25dp 大模糊肉眼无差，模糊/混合像素量降到 1/4。
+
 ## [3.4.8] - 2026-11-29
 
 > versionCode 30408，可直接覆盖安装 3.4.7（30407）。**升级后请在「概览」页点右上角重启按钮，三个作用域全选**（或重启手机），否则新代码不会注入。

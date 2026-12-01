@@ -117,6 +117,9 @@ class HyperHandActivity : ComponentActivity() {
         // 保存是异步广播，App 发完立刻读往往还是旧值。
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
+                // Cfg.get() 有 800ms 缓存：不清掉的话观察者回调里读到的还是旧快照，
+                // 表现就是"改了开关，概览页有时不刷新、有时慢一拍"。
+                Cfg.invalidate()
                 pushState(overviewVm)
             }
         }
@@ -154,8 +157,11 @@ class HyperHandActivity : ComponentActivity() {
             Cfg.aliveTs(this, Cfg.K_ALIVE_SYSUI),
             Cfg.aliveTs(this, Cfg.K_ALIVE_LAUNCHER),
         )
+        // 注意：这里**不能**用 cfg.enabled 判断"模块是否启用"。
+        // cfg.enabled 是「单手模式增强」这个功能开关（K_ENABLED 历史上承载的就是它），
+        // 关掉它模块照样在跑，但之前的写法会直接把状态降到 0 → 概览页显示"模块未启用"。
+        // 是否"已在运行"只由心跳决定。
         val status = when {
-            !cfg.enabled -> 0
             alive > 0 -> 2
             else -> 1
         }
@@ -226,7 +232,13 @@ private fun HyperHandApp(
         ) { page ->
             when (page) {
                 0 -> OverviewPage(
-                    state = overview,
+                    // 开关状态直接取设置页的 StateFlow：设置页写入是即时的，
+                    // 不再依赖"广播 → SystemUI 模块写 Settings.Global → ContentObserver"
+                    // 这条链路（模块没跑、广播丢了都会断，概览页就停在旧值）。
+                    state = overview.copy(
+                        enabled = settings.enabled,
+                        slideEnabled = settings.slideEnabled,
+                    ),
                     statusInsetPx = statusPx,
                     bottomInsetPx = bottomPx,
                     onOpenSettings = {

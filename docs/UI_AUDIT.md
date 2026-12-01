@@ -600,3 +600,40 @@ LSPosed manager.apk 反编译 `kd2`/`od2`（`PagerSwipeElement`）证实它的�
 
 实测一次点击：页面 15 帧（500ms）、底栏 15 帧（500ms，含 release 的缩放尾巴），
 位移本身在 200ms 内完成 —— 表现为"指示器先到、页面后到"。
+
+## 22. 概览页不刷新 / 关单手模式显示"模块未启用"（2026-12-01）
+
+### 22.1 状态卡把"功能开关"当成了"模块启用"
+
+`pushState()` 里的判定原来是：
+
+```kotlin
+val status = when {
+    !cfg.enabled -> 0     // cfg.enabled = 单手模式增强（K_ENABLED 历史语义）
+    alive > 0 -> 2
+    else -> 1
+}
+```
+
+`K_ENABLED = oh_tuner_enabled` 注释写着"总开关"，但它承载的是「单手模式增强」这个功能
+开关。于是关掉单手模式，模块明明还在跑，状态卡却直接掉到 0（红）→ 显示"模块未启用"。
+
+修复：是否在运行只看心跳（`alive > 0 → 2`，否则 1）。
+
+### 22.2 概览页刷新依赖一条容易断的链路
+
+原链路：设置页 `commit()` 只发 `ACTION_SET` 广播 → **SystemUI 里的模块**收到后
+写 `Settings.Global`（HyperHand.java:1222）→ App 的 ContentObserver 触发 → pushState。
+
+三个断点：
+- 模块没运行/广播没送达 → `Settings.Global` 根本不更新；
+- `Cfg.get()` 有 **800ms 缓存**，observer 回调里读到的可能是旧快照；
+- 每次点击都要等整条链路走完，观感就是"有时刷、有时不刷"。
+
+修复：
+- 概览页的开关状态改读 `settingsVm.values`（StateFlow，设置页写入即时可见），
+  不再依赖广播链路；
+- observer 里先 `Cfg.invalidate()` 再 pushState。
+
+真机验证：单手模式/滑选菜单各自开关，概览页对应卡片即时在"已启用/已禁用"间切换，
+状态卡恒为"模块已激活"。

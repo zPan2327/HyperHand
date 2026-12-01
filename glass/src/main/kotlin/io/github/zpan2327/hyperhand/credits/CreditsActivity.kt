@@ -23,7 +23,6 @@ import io.github.zpan2327.hyperhand.smartkey.ui.CardGap
 import io.github.zpan2327.hyperhand.smartkey.ui.ProvideSkHaptics
 import io.github.zpan2327.hyperhand.smartkey.ui.SmartKeyScaffold
 import io.github.zpan2327.hyperhand.smartkey.ui.SmartKeyScaffoldContent
-import io.github.zpan2327.hyperhand.smartkey.ui.SkRowDivider
 import io.github.zpan2327.hyperhand.smartkey.ui.rememberSkHaptics
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
@@ -91,8 +90,7 @@ class CreditsActivity : ComponentActivity() {
                 CardGap()
 
                 Card(modifier = Modifier.fillMaxWidth(), pressFeedbackType = PressFeedbackType.None) {
-                    Projects.forEachIndexed { index, p ->
-                        if (index > 0) SkRowDivider(startIndent = 16)
+                    Projects.forEach { p ->
                         ArrowPreference(
                             title = stringResource(p.titleRes),
                             summary = stringResource(p.summaryRes),

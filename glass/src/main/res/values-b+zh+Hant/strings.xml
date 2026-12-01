@@ -155,7 +155,7 @@
     <!-- 引用与致谢（关于页 → 引用，二级页面） -->
     <string name="cr_title">引用與致謝</string>
     <string name="cr_subtitle">HyperHand 的介面與實作參考了這些開源專案</string>
-    <string name="cr_intro">以下是原始碼中實際引用到的專案，點擊任一項可開啟對應倉庫。</string>
+    <string name="cr_intro">以下專案為介面與實作的參考來源，為 HyperHand 的開發提供了不同程度的幫助！</string>
     <string name="cr_miuix_title">Miuix</string>
     <string name="cr_miuix_summary">compose-miuix-ui/miuix · 色彩、字號、圓角與元件規格的來源；按鍵對應各頁直接使用其 Compose 元件 · Apache-2.0</string>
     <string name="cr_liquidglass_title">AndroidLiquidGlass</string>

@@ -155,7 +155,7 @@
     <!-- 引用与致谢（关于页 → 引用，二级页面） -->
     <string name="cr_title">Credits</string>
     <string name="cr_subtitle">Open-source projects HyperHand builds on</string>
-    <string name="cr_intro">These are the projects actually referenced in the source code. Tap any item to open its repository.</string>
+    <string name="cr_intro">The following projects served as references for the interface and implementation, and contributed in different ways to the development of HyperHand!</string>
     <string name="cr_miuix_title">Miuix</string>
     <string name="cr_miuix_summary">compose-miuix-ui/miuix · Source of the colour scheme, type scale, corner radii and component specs; the key-mapping pages use its Compose components directly · Apache-2.0</string>
     <string name="cr_liquidglass_title">AndroidLiquidGlass</string>

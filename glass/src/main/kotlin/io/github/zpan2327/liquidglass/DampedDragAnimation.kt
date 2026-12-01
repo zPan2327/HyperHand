@@ -47,9 +47,11 @@ internal class DampedDragAnimation(
     val onDrag: DampedDragAnimation.(size: IntSize, dragAmount: Offset) -> Unit,
 ) {
 
-    // 指示器位移曲线。原来 stiffness 1000：跨两页时不到 100ms 就走完，像瞬移。
-    // LSPosed 实测跨页点击时底栏平滑移动 12 帧（≈400ms），这里降到 400 对齐。
-    private val valueAnimationSpec = spring(1f, 400f, visibilityThreshold)
+    // 指示器位移曲线：保持干脆（stiffness 1000）。
+    // 页面吸附是慢的（PageSnapSpec ≈500ms），指示器要比它先到位 —— 这正是
+    // 「页面滑到位时指示器已经在那儿」的观感。之前抽搐不是因为它快，而是三套动画
+    // 抢同一个 Animatable（已在 onDragStopped 修掉），所以这里不需要为了平滑而放慢。
+    private val valueAnimationSpec = spring(1f, 1000f, visibilityThreshold)
     private val velocityAnimationSpec = spring(0.5f, 300f, visibilityThreshold * 10f)
     private val pressProgressAnimationSpec = spring(1f, 1000f, 0.001f)
     private val scaleXAnimationSpec = spring(0.6f, 250f, 0.001f)

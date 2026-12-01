@@ -47,10 +47,11 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
  *
  * ```
  * LazyColumn(contentPadding = 12dp, verticalArrangement = spacedBy(12dp))
+ *   ├─ item  HyperPageHeading("概览")  —— SonyPods largeTitle 静止形态（26dp 缩进大字），
+ *   │                              随 collapse 快速淡出
  *   ├─ item  StatusGrid   —— 窄屏：左 1:1 状态卡 + 右列 2 张统计卡（各 weight 1）
  *   │              宽屏（≥600dp）：三张卡横排，高 112dp
- *   └─ item  InfoCard(systemInfo)   —— 1:1 SonyPods HomePage：无页内大标题、
- *            无分组标题，卡片间距统一 spacedBy(12dp)
+ *   └─ item  InfoCard(systemInfo)   —— 无分组标题，卡片间距统一 spacedBy(12dp)
  * ```
  *
  * 组件全部是 miuix 原生：`Card` / `CardDefaults.defaultColors` / `PressFeedbackType.Tilt`
@@ -109,8 +110,17 @@ fun OverviewPage(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 1:1 SonyPods HomePage：只有 StatusGrid + InfoCard，没有页内大标题
-            // （SonyPods 的标题在顶栏组件里；本项目顶栏按 LSPosed 复刻，静止时页面保持干净）。
+            // 大标题（SonyPods 的 TopAppBar(largeTitle) 在静止时的形态：约 26dp 缩进的
+            // 左对齐大字，卡片在其下方 12dp 边距）。随 collapse 快速淡出，滑入顶栏玻璃前
+            // 消失，避免大块文字糊在玻璃下（“散射”），由条体居中标题接力。
+            item {
+                HyperPageHeading(
+                    title = stringResource(R.string.main_001),
+                    subtitle = "",
+                    collapse = collapse,
+                )
+            }
+
             item { StatusGrid(state = state, onOpenSettings = onOpenSettings) }
 
             // “系统信息”分组标题已按需求删除，信息卡直接跟在状态网格后（间隔 12dp）。

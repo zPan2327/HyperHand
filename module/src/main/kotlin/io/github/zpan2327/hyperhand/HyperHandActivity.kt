@@ -92,6 +92,17 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
  * adb shell am start -n io.github.zpan2327.hyperhand/.HyperHandActivity
  * ```
  */
+/**
+ * 页面吸附曲线：全局唯一。
+ *
+ * LSPosed 实测翻页用 15 帧（≈500ms）；Pager 默认 spring(stiffness 400) 只有 13 帧（433ms），
+ * 主观"唰一下就过去"。stiffness 320 ≈ 500ms。
+ *
+ * 必须**手势和点击共用**：之前只给手势松手传了这条曲线，点底栏 tab 走默认值，
+ * 于是"滑动速度刚好、点一下却嗖地过去"。
+ */
+private val PageSnapSpec = spring<Float>(dampingRatio = 1f, stiffness = 320f)
+
 class HyperHandActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -198,7 +209,7 @@ private fun HyperHandApp(
                     statusInsetPx = statusPx,
                     bottomInsetPx = bottomPx,
                     onOpenSettings = {
-                        scope.launch { pagerState.animateScrollToPage(1) }
+                        scope.launch { pagerState.animateScrollToPage(1, animationSpec = PageSnapSpec) }
                     },
                     onRestart = { confirmRestart = true },
                 )
@@ -240,7 +251,9 @@ private fun HyperHandApp(
                 // 过半后指示器 spring(1,1000) 比页面的 spring(320) 先到位，
                 // 所以"页面稳定时指示器已经到位"。
                 selectedIndex = pagerState.currentPage,
-                onItemClick = { scope.launch { pagerState.animateScrollToPage(it) } },
+                onItemClick = {
+                    scope.launch { pagerState.animateScrollToPage(it, animationSpec = PageSnapSpec) }
+                },
                 backdrop = backdrop,
                 // 显式给出底部让位，避免组件内部在「insets 还没到」时走 36dp 兜底、
                 // 之后又换成 8dp + inset 造成的整条底栏位移。
@@ -370,7 +383,7 @@ private fun HyperPager(
                         // LSP 实测同手势翻页 15 帧（500ms），默认只有 13 帧，主观"唰一下就过去"。
                         state.animateScrollToPage(
                             target,
-                            animationSpec = spring(dampingRatio = 1f, stiffness = 320f),
+                            animationSpec = PageSnapSpec,
                         )
                     }
                 }

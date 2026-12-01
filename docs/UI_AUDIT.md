@@ -544,3 +544,19 @@ LSPosed manager.apk 反编译 `kd2`/`od2`（`PagerSwipeElement`）证实它的�
 
 另：页面吸附 spring 从默认 stiffness 400（≈433ms）调到 320（≈500ms），对齐 LSP 实测的
 15 帧（500ms）翻页时长，缓解"唰一下就过去"的观感。
+
+## 19. 点击底栏切页的时长（2026-12-01）
+
+用户反馈「左右滑动速度现在很好，但点指示器切页还是很快」。
+
+原因：只有手势松手的 `animateScrollToPage` 传了 `PageSnapSpec`（stiffness 320 ≈ 500ms），
+点底栏的 `onItemClick` 和概览页"打开设置"仍用 Pager 默认（stiffness 400 ≈ 433ms）。
+
+修复：把曲线提成文件级常量 `PageSnapSpec`，三处调用共用。
+
+实测（30fps 逐帧 diff）：
+- HyperHand 点底栏：040–054 共 15 帧 ≈ 500ms（改前 13 帧 ≈ 433ms）
+- LSPosed 点底栏：036–046 共 11 帧 ≈ 366ms
+
+注：LSP 的点击（366ms）其实比它的滑动（500ms）更快；这里按用户"点击也要慢下来"的
+诉求统一成 500ms，若日后要严格对齐 LSP，点击可单独用 stiffness 450 左右。

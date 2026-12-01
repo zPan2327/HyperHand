@@ -47,11 +47,10 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
  *
  * ```
  * LazyColumn(contentPadding = 12dp, verticalArrangement = spacedBy(12dp))
- *   ├─ item  HyperPageHeading("概览")  —— 随 collapse 淡出
  *   ├─ item  StatusGrid   —— 窄屏：左 1:1 状态卡 + 右列 2 张统计卡（各 weight 1）
  *   │              宽屏（≥600dp）：三张卡横排，高 112dp
- *   └─ item  InfoCard(systemInfo)   —— “系统信息”分组标题已按需求删除，
- *            卡片间距统一 spacedBy(12dp)
+ *   └─ item  InfoCard(systemInfo)   —— 1:1 SonyPods HomePage：无页内大标题、
+ *            无分组标题，卡片间距统一 spacedBy(12dp)
  * ```
  *
  * 组件全部是 miuix 原生：`Card` / `CardDefaults.defaultColors` / `PressFeedbackType.Tilt`
@@ -68,8 +67,12 @@ fun OverviewPage(
     val scroll = rememberLazyListState()
     val behavior = MiuixScrollBehavior(rememberTopAppBarState())
     val density = LocalDensity.current
-    // 顶栏的模糊背板：录这一页的滚动内容，顶栏用 drawBackdrop + blur 采样。
-    val barBackdrop = rememberLayerBackdrop()
+    // 顶栏的模糊背板：先铺底色再录内容（同 SonyPods BarBlurHost），静止时玻璃与背景同色无痕。
+    val barBg = hyperColors.bg
+    val barBackdrop = rememberLayerBackdrop {
+        drawRect(barBg)
+        drawContent()
+    }
 
     // 折叠进度：大标题块滚出 76dp 算完全折叠。
     val headerPx = with(density) { 76.dp.toPx() }
@@ -106,16 +109,8 @@ fun OverviewPage(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 大标题：默认左上角大字，向上滚出屏幕后顶栏标题淡入（SonyPods 的交互）。
-            // 随 collapse 淡出：滑向顶栏时整块消失，不会以灰块形态糊在玻璃下（“散射”）。
-            item {
-                HyperPageHeading(
-                    title = stringResource(R.string.main_001),
-                    subtitle = "",
-                    collapse = collapse,
-                )
-            }
-
+            // 1:1 SonyPods HomePage：只有 StatusGrid + InfoCard，没有页内大标题
+            // （SonyPods 的标题在顶栏组件里；本项目顶栏按 LSPosed 复刻，静止时页面保持干净）。
             item { StatusGrid(state = state, onOpenSettings = onOpenSettings) }
 
             // “系统信息”分组标题已按需求删除，信息卡直接跟在状态网格后（间隔 12dp）。

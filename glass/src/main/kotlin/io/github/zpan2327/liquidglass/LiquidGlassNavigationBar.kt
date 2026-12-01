@@ -380,10 +380,9 @@ internal fun IosLiquidGlassNavigationBar(
     }
 
     // Keyed on dampedDrag: the position lambda captures it; a stale capture would freeze the press spot.
-    val interactiveHighlight = remember(animationScope, isLtr, dampedDrag, pillShape) {
+    val interactiveHighlight = remember(animationScope, isLtr, dampedDrag) {
         InteractiveHighlight(
             animationScope = animationScope,
-            shape = pillShape,
             position = { layerSize, _ ->
                 Offset(
                     x = if (isLtr) {
@@ -493,20 +492,20 @@ internal fun IosLiquidGlassNavigationBar(
                                 Modifier.drawBackdrop(
                                     backdrop = backdrop,
                                     shape = { pillShape },
-                                    effects = {
-                                        // 24dp lens refraction + 16dp press-scale reach, raised before blur() reads it.
-                                        padding = maxOf(padding, 40.dp.toPx())
-                                        vibrancy()
-                                        blur(
-                                            4.dp.toPx(),
-                                            4.dp.toPx(),
-                                        )
-                                        lens(
-                                            refractionHeight = 24.dp.toPx(),
-                                            refractionAmount = 24.dp.toPx(),
-                                        )
-                                    },
-                                    highlight = { baseHighlight.value.copy(alpha = 0.75f) },
+                                effects = {
+                                    // 24dp lens refraction + 16dp press-scale reach, raised before blur() reads it.
+                                    padding = maxOf(padding, 40.dp.toPx())
+                                    vibrancy()
+                                    blur(
+                                        4.dp.toPx(),
+                                        4.dp.toPx(),
+                                    )
+                                    lens(
+                                        refractionHeight = 24.dp.toPx(),
+                                        refractionAmount = 24.dp.toPx(),
+                                    )
+                                },
+                                highlight = { baseHighlight.value.copy(alpha = 0.75f) },
                                     layerBlock = {
                                         val width = size.width.coerceAtLeast(1f)
                                         val s = lerp(1f, 1f + 16.dp.toPx() / width, dampedDrag.pressProgress)
@@ -550,11 +549,6 @@ internal fun IosLiquidGlassNavigationBar(
                                 backdrop = backdrop,
                                 shape = { pillShape },
                                 effects = {
-                                    // 按压时 lens 会放大到折射 14dp + 色散，圆角处取样的越界量比
-                                    // 自动算出来的 24dp 更大；Compose 的 LayerBackdrop 有整窗内容
-                                    // 兜底，这里的背板只有本层，越界就会采样到透明（角落出现黑楔形）。
-                                    // 所以和容器一样，把采样余量抬到 40dp。
-                                    padding = maxOf(padding, 40.dp.toPx())
                                     vibrancy()
                                     blur(4.dp.toPx(), 4.dp.toPx())
                                     lens(
@@ -588,9 +582,6 @@ internal fun IosLiquidGlassNavigationBar(
                                 backdrop = combinedBackdrop,
                                 shape = { pillShape },
                                 effects = {
-                                    // 同上：按压折射 + 色散在圆角处会取样到圆角外，背板只有本层，
-                                    // 必须留足余量，否则角落出现黑楔形。
-                                    padding = maxOf(padding, 40.dp.toPx())
                                     val progress = dampedDrag.pressProgress
                                     lens(
                                         refractionHeight = 10.dp.toPx() * progress,

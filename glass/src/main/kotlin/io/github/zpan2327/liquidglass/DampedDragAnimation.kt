@@ -47,10 +47,6 @@ internal class DampedDragAnimation(
     val onDrag: DampedDragAnimation.(size: IntSize, dragAmount: Offset) -> Unit,
 ) {
 
-    // 与参考实现（Kyant0/AndroidLiquidGlass → SonyPods）逐值一致：临界阻尼、刚度 1000。
-    // 拖拽时每帧把「目标」推到手指处、显示值由这根弹簧追，~180ms 的收敛就是原版
-    // 「有阻尼、有弹性」的手感来源。此前把刚度降到 500（更糊）并改成 dragTo 直接钉值
-    // （完全没有弹性），都是偏离参考的自作主张，已撤回。
     private val valueAnimationSpec = spring(1f, 1000f, visibilityThreshold)
     private val velocityAnimationSpec = spring(0.5f, 300f, visibilityThreshold * 10f)
     private val pressProgressAnimationSpec = spring(1f, 1000f, 0.001f)
@@ -76,10 +72,7 @@ internal class DampedDragAnimation(
 
     val value: Float get() = valueAnimation.value
     val targetValue: Float get() = valueAnimation.targetValue
-    // 连点/快速来回拖时 press/release 协程互相 cancel，spring 可能短暂越过 [0,1]；
-    // 不 clamp 会让折射量、高光 alpha、内阴影半径取到错配的中间态，叠加出黑边。
-    // 与 InteractiveHighlight 的取值保持一致。
-    val pressProgress: Float get() = pressProgressAnimation.value.coerceIn(0f, 1f)
+    val pressProgress: Float get() = pressProgressAnimation.value
     val scaleX: Float get() = scaleXAnimation.value
     val scaleY: Float get() = scaleYAnimation.value
     val velocity: Float get() = velocityAnimation.value

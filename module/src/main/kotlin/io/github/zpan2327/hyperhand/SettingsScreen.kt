@@ -113,8 +113,12 @@ fun SettingsScreen(
     }
     // MIUIX 的折叠行为：页面把手势接到顶栏的 nestedScrollConnection 上。
     val behavior = MiuixScrollBehavior(rememberTopAppBarState())
-    // 顶栏的模糊背板：录这一页的滚动内容，顶栏用 drawBackdrop + blur 采样。
-    val barBackdrop = rememberLayerBackdrop()
+    // 顶栏的模糊背板：先铺底色再录内容（同 SonyPods BarBlurHost），静止时玻璃与背景同色无痕。
+    val barBg = hyperColors.bg
+    val barBackdrop = rememberLayerBackdrop {
+        drawRect(barBg)
+        drawContent()
+    }
 
     // 高级参数展开态：旧版是 static，跨 Activity 重建保留；rememberSaveable 等价。
     var advancedOpen by rememberSaveable { mutableStateOf(false) }

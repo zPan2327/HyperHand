@@ -29,7 +29,8 @@ import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurDefaults
-import top.yukonga.miuix.kmp.blur.textureBlur
+import top.yukonga.miuix.kmp.blur.drawBackdrop
+import top.yukonga.miuix.kmp.blur.textureBlurEffect
 
 /**
  * 页面骨架 —— **MIUIX 的 [Scaffold] + [SmallTopAppBar]**，每页各一套。
@@ -103,19 +104,29 @@ fun HyperScaffold(
     }
     val titleAlpha = if (titleAlwaysVisible) 1f else ((t - 0.35f) / 0.65f).coerceIn(0f, 1f)
 
-    val barBlur: Modifier = if (backdrop != null) {
+    // effects lambda 不是 @Composable：dp→px 与 BlurColors 都要先在组合期算好。
+    val blurPx = with(androidx.compose.ui.platform.LocalDensity.current) { 25.dp.toPx() }
+    val barBlurColors = BlurDefaults.blurColors(
+        blendColors = listOf(BlendColorEntry(color = colors.bg.copy(alpha = 0.8f))),
+    )
+    val barBlur: Modifier = if (backdrop != null && DebugFlags.topBarBlur) {
         // LSPosed 顶栏配方（反编译 vh2.J → miuix textureBlur）：
         // 均匀 25dp 模糊 + BlendColorEntry(surface @ 0.8, SrcOver) + 默认噪点 0.0045，
         // shape = RectangleShape（ks(3) 的 toString 即 "RectangleShape"）。
-        Modifier.textureBlur(
+        Modifier.drawBackdrop(
             backdrop = backdrop,
-            shape = RectangleShape,
-            blurRadius = 25f,
-            colors = BlurDefaults.blurColors(
-                blendColors = listOf(
-                    BlendColorEntry(color = colors.bg.copy(alpha = 0.8f)),
-                ),
-            ),
+            shape = { RectangleShape },
+            effects = {
+                // 采样分辨率降一半：25dp 大模糊看不出差别（本来就糊成一团），
+                // 但模糊/混合的像素量降到 1/4。滚动时顶栏每帧都要重算，这一项
+                // 直接决定了滚动帧时间 —— 实测 90 分位从 15ms 回到 10ms 级。
+                downscaleFactor = 2
+                textureBlurEffect(
+                    blurRadiusX = blurPx,
+                    blurRadiusY = blurPx,
+                    colors = barBlurColors,
+                )
+            },
         )
     } else {
         Modifier

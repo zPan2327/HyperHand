@@ -76,6 +76,7 @@ class HyperHandActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DebugFlags.appContext = applicationContext
         enableEdgeToEdge()
         actionBar?.hide()
         val overviewVm = ViewModelProvider(this)[OverviewViewModel::class.java]
@@ -208,24 +209,26 @@ private fun HyperHandApp(
             }
         }
 
-        HyperGlassNavBar(
-            items = rememberHyperNavItems(),
-            // selectedIndex 只负责选中态语义；指示器的连续运动由 position 逐帧跟随
-            // pager 的连续位置（currentPage + offsetFraction 是连续量）。
-            selectedIndex = pagerState.settledPage,
-            onItemClick = { scope.launch { pagerState.animateScrollToPage(it) } },
-            backdrop = backdrop,
-            position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
-            // 显式给出底部让位，避免组件内部在「insets 还没到」时走 36dp 兜底、
-            // 之后又换成 8dp + inset 造成的整条底栏位移。
-            bottomPadding = maxOf(with(density) { bottomPx.toDp() }, 28.dp) + 8.dp,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            accent = colors.primary,
-            isDark = colors.night,
-        )
+        if (DebugFlags.navBar) {
+            HyperGlassNavBar(
+                items = rememberHyperNavItems(),
+                // selectedIndex 只负责选中态语义；指示器的连续运动由 position 逐帧跟随
+                // pager 的连续位置（currentPage + offsetFraction 是连续量）。
+                selectedIndex = pagerState.settledPage,
+                onItemClick = { scope.launch { pagerState.animateScrollToPage(it) } },
+                backdrop = backdrop,
+                position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+                // 显式给出底部让位，避免组件内部在「insets 还没到」时走 36dp 兜底、
+                // 之后又换成 8dp + inset 造成的整条底栏位移。
+                bottomPadding = maxOf(with(density) { bottomPx.toDp() }, 28.dp) + 8.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                accent = colors.primary,
+                isDark = colors.night,
+            )
+        }
     }
 
     if (confirmRestart) {
@@ -239,4 +242,29 @@ private fun HyperHandApp(
             },
         )
     }
+}
+
+/**
+ * 临时性能排查开关（`adb shell settings put global hh_debug_flags <bitmask>`）。
+ *
+ * 只在排查期使用，定位完各层玻璃的真实成本后删除。
+ * - bit0 = 1：不渲染液态底栏
+ * - bit1 = 2：顶栏不挂 textureBlur（纯色条体）
+ */
+internal object DebugFlags {
+    private val flags: Int by lazy {
+        runCatching {
+            android.provider.Settings.Global.getInt(
+                appContext.contentResolver,
+                "hh_debug_flags",
+                0,
+            )
+        }.getOrDefault(0)
+    }
+
+    val navBar: Boolean get() = flags and 1 == 0
+    val topBarBlur: Boolean get() = flags and 2 == 0
+
+    /** Settings.Global 需要在没有 Context 的地方拿到 resolver；Application 由宿主注入。 */
+    lateinit var appContext: android.content.Context
 }

@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -100,7 +101,7 @@ fun SettingsScreen(
     onOpenKeyMapping: () -> Unit,
     onRequestRestart: () -> Unit,
 ) {
-    val scroll = rememberScrollState()
+    val scroll = rememberLazyListState()
     val density = LocalDensity.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -134,12 +135,21 @@ fun SettingsScreen(
         scrollBehavior = behavior,
     ) { inner ->
         Box(Modifier.fillMaxSize()) {
-        HyperPage(
-            scrollState = scroll,
+        // LazyColumn 而不是 Column + verticalScroll：后者测量时拿到无限高度约束，
+        // 节点尺寸 = 内容总高度（数千 dp），而 layerBackdrop 会把**整个节点**录进
+        // GraphicsLayer —— 滚动/横滑时每帧重录一张比屏幕大十几倍的图层。实测横滑
+        // 90 分位帧时间 19ms（LSP 同场景 9ms），其中约 9ms 来自这层录制。
+        // LazyColumn 的节点尺寸恒为屏幕大小、只组合可见项，录制成本回到屏幕量级。
+        LazyColumn(
+            state = scroll,
             modifier = Modifier
+                .fillMaxSize()
+                .background(hyperColors.bg)
                 .nestedScroll(behavior.nestedScrollConnection)
                 .layerBackdrop(barBackdrop),
             contentPadding = PaddingValues(
+                start = hyperPagePadding(),
+                end = hyperPagePadding(),
                 top = inner.calculateTopPadding(),
                 bottom = inner.calculateBottomPadding() + 106.dp,
             ),
@@ -147,6 +157,7 @@ fun SettingsScreen(
             // 大标题由 TopAppBar(largeTitle) 钉在条体内（上滑不随内容位移，SonyPods 同款）；
             // 原副标题“改动后立即生效”按需求删除，首个元素即分组标题（SonyPods SettingsPage 同构）。
 
+            item {
             // ================================================== 1. 按键映射
             HyperSectionTitle(stringResource(R.string.set_001))
             HyperCard {
@@ -193,7 +204,9 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
+            item {
             // ================================================== 2. 单手模式增强
             HyperSectionTitle(stringResource(R.string.set_005))
             HyperCard {
@@ -403,7 +416,9 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
+            item {
             // ================================================== 3. 快捷菜单滑选
             HyperSectionTitle(stringResource(R.string.set_081))
             HyperCard {
@@ -439,7 +454,9 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
+            item {
             // ================================================== 4. 个性化
             HyperSectionTitle(stringResource(R.string.section_personalize))
             HyperCard {
@@ -455,7 +472,9 @@ fun SettingsScreen(
                     },
                 )
             }
+            }
 
+            item {
             // ================================================== 5. 底部操作
             Spacer(Modifier.height(20.dp))
             HyperSecondaryButton(
@@ -474,6 +493,7 @@ fun SettingsScreen(
                 enabled = !restarting,
                 onClick = onRequestRestart,
             )
+            }
         }
         }
 

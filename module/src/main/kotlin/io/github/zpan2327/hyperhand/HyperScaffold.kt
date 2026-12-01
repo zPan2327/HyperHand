@@ -22,6 +22,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import androidx.compose.ui.text.font.FontWeight
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
@@ -52,14 +53,23 @@ import top.yukonga.miuix.kmp.blur.textureBlur
  *
  * 大标题不走 `TopAppBar(largeTitle = …)`：那支组件在折叠时会改变自身高度，
  * `Scaffold` 的 `innerPadding` 随之变化，内容会在滚动中被二次顶动。SonyPods 与
- * miuix example 都是「**固定的 SmallTopAppBar + 内容里的大标题**」，这里照做。
+ * 页面骨架 —— **MIUIX 的 [Scaffold] + [TopAppBar]**，每页各一套。
  *
- * @param collapse 0 = 展开（条体全透明、标题不可见），1 = 完全折叠（条体实色、标题实色）
+ * 标题走 `TopAppBar(title, largeTitle = title)`：大字标题**钉在条体内**（SonyPods
+ * ModuleTabPage/SettingsTabPage 的原样写法），内容从它下面滚过、大字本身不随内容
+ * 位移；上滑时由组件内置折叠动画收成条体居中标题（与 SonyPods 实机行为一致）。
+ *
+ * 顶栏玻璃保持 **LSPosed 2.2.2** 配方（manager.apk 反编译 y.java/aq3.f/vh2.J）：
+ * 条体色 Transparent + textureBlur 均匀 25dp + surface@0.8。
+ *
+ * [plain] = 关于页专用：hero 整屏渐变，条体仍是 SmallTopAppBar + 手动淡入（无大标题）。
+ *
+ * @param collapse 仅 plain 路径使用：0 = 展开（条体全透明），1 = 完全折叠（条体实色）
  */
 @Composable
 fun HyperScaffold(
     title: String,
-    collapse: Float,
+    collapse: Float = 0f,
     subtitle: String = "",
     modifier: Modifier = Modifier,
     actionIcon: Int = -1,
@@ -69,7 +79,7 @@ fun HyperScaffold(
     // 关于页由 hero 承担名称，标题随滚动淡入。
     titleAlwaysVisible: Boolean = false,
     // 条体底下的内容背板：传了就用真实高斯模糊（LSPosed 2.2.2 的顶栏做法），
-    // 不传就退回「bg×0.90」的纯色半透明。
+    // 不传就退回纯色。
     backdrop: Backdrop? = null,
     containerColor: Color? = null,
     scrollBehavior: ScrollBehavior = MiuixScrollBehavior(rememberTopAppBarState()),
@@ -86,64 +96,87 @@ fun HyperScaffold(
     }
     // 有背板时按 LSPosed 管理器 2.2.2 的顶栏配方（manager.apk 反编译 y.java/aq3.f/vh2.J）：
     // 条体自身 Color.Transparent，玻璃 = textureBlur **均匀** 25dp + surface@0.8 SrcOver。
-    // （反编译全 apk 找不到 ProgressiveBlur —— 之前 progressiveBlur(64,32,Top)+bg×0.52
-    // 是想当然的渐进配方，所以一直不像。）
     val barAlpha = if (backdrop != null) {
         0f
     } else {
-        if (plain) solid else solid * 0.90f
+        if (plain) solid else 1f
     }
     val titleAlpha = if (titleAlwaysVisible) 1f else ((t - 0.35f) / 0.65f).coerceIn(0f, 1f)
+
+    val barBlur: Modifier = if (backdrop != null) {
+        // LSPosed 顶栏配方（反编译 vh2.J → miuix textureBlur）：
+        // 均匀 25dp 模糊 + BlendColorEntry(surface @ 0.8, SrcOver) + 默认噪点 0.0045，
+        // shape = RectangleShape（ks(3) 的 toString 即 "RectangleShape"）。
+        Modifier.textureBlur(
+            backdrop = backdrop,
+            shape = RectangleShape,
+            blurRadius = 25f,
+            colors = BlurDefaults.blurColors(
+                blendColors = listOf(
+                    BlendColorEntry(color = colors.bg.copy(alpha = 0.8f)),
+                ),
+            ),
+        )
+    } else {
+        Modifier
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         // 关于页的整屏渐变画在 Scaffold 外面，所以它的容器必须透明，否则会盖住背景。
         containerColor = containerColor ?: colors.bg,
         topBar = {
-            SmallTopAppBar(
-                title = title,
-                scrollBehavior = scrollBehavior,
-                modifier = if (backdrop != null) {
-                    // LSPosed 顶栏配方（反编译 vh2.J → miuix textureBlur）：
-                    // 均匀 25dp 模糊 + BlendColorEntry(surface @ 0.8, SrcOver) + 默认噪点 0.0045，
-                    // shape = RectangleShape（ks(3) 的 toString 即 "RectangleShape"）。
-                    Modifier.textureBlur(
-                        backdrop = backdrop,
-                        shape = RectangleShape,
-                        blurRadius = 25f,
-                        colors = BlurDefaults.blurColors(
-                            blendColors = listOf(
-                                BlendColorEntry(color = colors.bg.copy(alpha = 0.8f)),
-                            ),
-                        ),
-                    )
-                } else {
-                    Modifier
-                },
-                color = colors.bg.copy(alpha = barAlpha),
-                titleColor = colors.title.copy(alpha = titleAlpha),
-                actions = if (actionIcon >= 0 && onAction != null) {
-                    {
-                Box(
-                    modifier = Modifier
-                        .padding(end = 8.dp)
-                        .size(40.dp)
-                        // SonyPods 的同类图标按钮（miuix IconButton）点击无自定义震动，
-                        // 这里对齐：haptic = false。
-                        .hyperPressable(onClick = onAction, light = false, haptic = false),
-                    contentAlignment = Alignment.Center,
-                ) {
-                            HyperIcon(kind = actionIcon, size = 22.dp, tint = colors.title)
+            if (plain) {
+                SmallTopAppBar(
+                    title = title,
+                    scrollBehavior = scrollBehavior,
+                    modifier = barBlur,
+                    color = colors.bg.copy(alpha = barAlpha),
+                    titleColor = colors.title.copy(alpha = titleAlpha),
+                    actions = if (actionIcon >= 0 && onAction != null) {
+                        {
+                            HyperBarActionIcon(actionIcon, onAction, colors.title)
                         }
-                    }
-                } else {
-                    // actions 是非空类型：没有动作时给空 lambda，别传 null。
-                    {}
-                },
-            )
+                    } else {
+                        {}
+                    },
+                )
+            } else {
+                // SonyPods 的顶栏原样：TopAppBar(title, largeTitle, color = Transparent)。
+                // 大字标题钉在条体内、不随内容滚动；折叠动画由组件 + scrollBehavior 完成。
+                TopAppBar(
+                    title = title,
+                    largeTitle = title,
+                    scrollBehavior = scrollBehavior,
+                    modifier = barBlur,
+                    color = if (backdrop != null) Color.Transparent else colors.bg,
+                    actions = if (actionIcon >= 0 && onAction != null) {
+                        {
+                            HyperBarActionIcon(actionIcon, onAction, colors.title)
+                        }
+                    } else {
+                        {}
+                    },
+                )
+            }
         },
         content = content,
     )
+}
+
+@Composable
+private fun HyperBarActionIcon(actionIcon: Int, onAction: () -> Unit, tint: Color) {
+    Box(
+        modifier = Modifier
+            .padding(end = 8.dp)
+            .size(40.dp)
+            // SonyPods 的同类图标按钮（miuix IconButton）点击无自定义震动，
+            // 这里对齐：haptic = false。
+            .hyperPressable(onClick = onAction, light = false, haptic = false),
+        contentAlignment = Alignment.Center,
+    ) {
+        HyperIcon(kind = actionIcon, size = 22.dp, tint = tint)
+    }
 }
 
 /**

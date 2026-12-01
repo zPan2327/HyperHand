@@ -105,12 +105,6 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val collapse by remember {
-        derivedStateOf {
-            val headerPx = with(density) { HyperDimens.headerBlock.toPx() }
-            (scroll.value / headerPx).coerceIn(0f, 1f)
-        }
-    }
     // MIUIX 的折叠行为：页面把手势接到顶栏的 nestedScrollConnection 上。
     val behavior = MiuixScrollBehavior(rememberTopAppBarState())
     // 顶栏的模糊背板：先铺底色再录内容（同 SonyPods BarBlurHost），静止时玻璃与背景同色无痕。
@@ -136,9 +130,6 @@ fun SettingsScreen(
 
     HyperScaffold(
         title = stringResource(R.string.main_002),
-        subtitle = stringResource(R.string.main_004),
-        collapse = collapse,
-        titleAlwaysVisible = false,
         backdrop = barBackdrop,
         scrollBehavior = behavior,
     ) { inner ->
@@ -153,13 +144,8 @@ fun SettingsScreen(
                 bottom = inner.calculateBottomPadding() + 106.dp,
             ),
         ) {
-            // 大标题：默认左上角大字，向上滚出屏幕后顶栏标题淡入（SonyPods 的交互）。
-            // 随 collapse 淡出，避免大块文字滑进顶栏玻璃下糊成灰块。
-            HyperPageHeading(
-                title = stringResource(R.string.main_002),
-                subtitle = stringResource(R.string.main_004),
-                collapse = collapse,
-            )
+            // 大标题由 TopAppBar(largeTitle) 钉在条体内（上滑不随内容位移，SonyPods 同款）；
+            // 原副标题“改动后立即生效”按需求删除，首个元素即分组标题（SonyPods SettingsPage 同构）。
 
             // ================================================== 1. 按键映射
             HyperSectionTitle(stringResource(R.string.set_001))

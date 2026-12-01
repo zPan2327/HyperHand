@@ -124,13 +124,15 @@ fun HyperScaffold(
                 titleColor = colors.title.copy(alpha = titleAlpha),
                 actions = if (actionIcon >= 0 && onAction != null) {
                     {
-                        Box(
-                            modifier = Modifier
-                                .padding(end = 8.dp)
-                                .size(40.dp)
-                                .hyperPressable(onClick = onAction, light = false),
-                            contentAlignment = Alignment.Center,
-                        ) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .size(40.dp)
+                        // SonyPods 的同类图标按钮（miuix IconButton）点击无自定义震动，
+                        // 这里对齐：haptic = false。
+                        .hyperPressable(onClick = onAction, light = false, haptic = false),
+                    contentAlignment = Alignment.Center,
+                ) {
                             HyperIcon(kind = actionIcon, size = 22.dp, tint = colors.title)
                         }
                     }

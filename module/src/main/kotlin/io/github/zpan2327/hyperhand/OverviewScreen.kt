@@ -46,11 +46,12 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
  * 结构与它逐行对应：
  *
  * ```
- * LazyColumn(contentPadding = 26dp, verticalArrangement = spacedBy(12dp))
- *   ├─ item  HyperPageHeading("概览")  —— 随 collapse 淡出，卡片边距与标题文字列对齐
+ * LazyColumn(contentPadding = 12dp, verticalArrangement = spacedBy(12dp))
+ *   ├─ item  HyperPageHeading("概览")  —— 随 collapse 淡出
  *   ├─ item  StatusGrid   —— 窄屏：左 1:1 状态卡 + 右列 2 张统计卡（各 weight 1）
  *   │              宽屏（≥600dp）：三张卡横排，高 112dp
- *   └─ item  InfoCard(systemInfo)   —— “系统信息”分组标题已按需求删除
+ *   └─ item  InfoCard(systemInfo)   —— “系统信息”分组标题已按需求删除，
+ *            卡片间距统一 spacedBy(12dp)
  * ```
  *
  * 组件全部是 miuix 原生：`Card` / `CardDefaults.defaultColors` / `PressFeedbackType.Tilt`
@@ -97,11 +98,10 @@ fun OverviewPage(
                 .nestedScroll(behavior.nestedScrollConnection)
                 .layerBackdrop(barBackdrop),
             contentPadding = PaddingValues(
-                // 26dp：与大标题的文字列对齐（标题自身不再有额外缩进），卡片边距=标题边距。
-                start = 26.dp,
+                start = 12.dp,
                 // SonyPods: contentPadding.calculateTopPadding() + 12.dp
                 top = inner.calculateTopPadding() + 12.dp,
-                end = 26.dp,
+                end = 12.dp,
                 bottom = inner.calculateBottomPadding() + 16.dp + 96.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -112,7 +112,6 @@ fun OverviewPage(
                 HyperPageHeading(
                     title = stringResource(R.string.main_001),
                     subtitle = "",
-                    startInset = 0.dp,
                     collapse = collapse,
                 )
             }

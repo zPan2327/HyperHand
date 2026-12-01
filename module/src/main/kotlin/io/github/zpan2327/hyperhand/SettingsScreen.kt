@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.NumberPicker
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.window.WindowDialog
@@ -125,6 +126,8 @@ fun SettingsScreen(
     var smartKeySummary by remember { mutableStateOf(smartKeySummaryText(context)) }
     var status by remember { mutableStateOf("") }
     var restarting by remember { mutableStateOf(false) }
+    // 恢复默认参数是破坏性操作，先弹确认框（WindowDialog）再执行。
+    var confirmReset by remember { mutableStateOf(false) }
 
 
     HyperScaffold(
@@ -470,11 +473,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
-                onClick = {
-                    vm.resetDefaults()
-                    vm.commit()
-                    status = context.getString(R.string.set_099)
-                },
+                onClick = { confirmReset = true },
             )
             Spacer(Modifier.height(10.dp))
             HyperSecondaryButton(
@@ -486,6 +485,41 @@ fun SettingsScreen(
                 onClick = onRequestRestart,
             )
         }
+        }
+
+        // 恢复默认参数的确认框（破坏性操作，先问再做）。
+        if (confirmReset) {
+            WindowDialog(
+                show = true,
+                title = stringResource(R.string.set_090),
+                summary = stringResource(R.string.set_103),
+                onDismissRequest = { confirmReset = false },
+                onDismissFinished = {},
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    TextButton(
+                        text = stringResource(android.R.string.cancel),
+                        modifier = Modifier.weight(1f),
+                        onClick = { confirmReset = false },
+                    )
+                    TextButton(
+                        text = stringResource(android.R.string.ok),
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            confirmReset = false
+                            vm.resetDefaults()
+                            vm.commit()
+                            status = context.getString(R.string.set_099)
+                        },
+                    )
+                }
+            }
         }
     }
 }

@@ -179,12 +179,15 @@ fun HyperCardSection(text: String, modifier: Modifier = Modifier) {
  * `androidx.compose.material:material-ripple` 依赖）。
  *
  * @param light true = 最轻一档触感（列表行），false = 实一点（按钮）
+ * @param haptic false = 不发自定义触感（对齐 SonyPods：它的 IconButton/TextButton
+ *   全工程零 Haptics 调用，点击安静）。true 时沿用旧版 Ui.java 的按钮/行触感。
  * @param pressScale 按下缩小到该比例，null 表示不缩放
  */
 fun Modifier.hyperPressable(
     onClick: () -> Unit,
     enabled: Boolean = true,
     light: Boolean = true,
+    haptic: Boolean = true,
     pressScale: Float? = null,
     shape: Shape? = null,
 ): Modifier = composed {
@@ -221,8 +224,10 @@ fun Modifier.hyperPressable(
         interactionSource = source,
         indication = null,
     ) {
-        val h = Haptics.get(context)
-        if (light) h.tick() else h.click()
+        if (haptic) {
+            val h = Haptics.get(context)
+            if (light) h.tick() else h.click()
+        }
         onClick()
     }
 }

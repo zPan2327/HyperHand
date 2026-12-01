@@ -141,6 +141,7 @@
     <string name="set_100">Swipe once from the bottom to show how far your finger started from the edge</string>
     <string name="set_101">Restarting…</string>
     <string name="set_102">Restart System UI and launcher</string>
+    <string name="set_103">Restore all settings to their defaults. Takes effect immediately.</string>
     <string name="set_native_hint">System default %1$dms · %2$s; measured value appears after one swipe</string>
     <plurals name="set_rules_count">
         <item quantity="one">%1$d rule</item>
@@ -195,7 +196,7 @@
     <string name="main_038">Saved</string>
     <string name="main_039">Requested one-handed mode</string>
     <string name="main_040">Requested exit</string>
-    <string name="main_041">Restart System UI and launcher</string>
+    <string name="main_041">Restart Scope</string>
     <string name="main_042">Both processes end; the screen goes black briefly and recovers on its own.</string>
     <string name="main_043">Restart</string>
     <string name="main_044">System framework</string>

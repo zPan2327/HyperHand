@@ -149,6 +149,10 @@ public class HyperHand extends XposedModule {
     private static boolean sOhActiveAtDown;
 
     private static volatile boolean sDebug = true;
+    /** 桌面点击识别适配器（仅 OS4 使用），进程内单例。 */
+    private static volatile LogcatLauncherAdapter sLauncherWatcher;
+    /** 最近一次触摸时刻（elapsedRealtime，任意 action）。给日志适配器判断"这次启动有没有手参与"。 */
+    static volatile long sLastTouchAt = -1L;
     private static volatile boolean sReceiverRegistered;
     private static volatile long sLastPublishAt;
 
@@ -224,7 +228,15 @@ public class HyperHand extends XposedModule {
                         try {
                             List<Object> args = chain.getArgs();
                             if (args.size() == 1 && args.get(0) instanceof MotionEvent) {
-                                onMonitorEvent(chain.getThisObject(), (MotionEvent) args.get(0));
+                                MotionEvent me = (MotionEvent) args.get(0);
+                                // 记录"最后一次触摸"：桌面点击识别的日志适配器用它
+                                // 区分"用户手点"与"am start / 通知拉起"（后者没有触摸）。
+                                //
+                                // 注意：不能只认 ACTION_UP —— 真机实测 OneHandedTouchHandler
+                                // 的 onInputEvent 拿不到抬手（sinceTouch 一直是几十秒前），
+                                // 所以任何触摸事件都刷新时间戳，只要"手刚碰过屏幕"就够用。
+                                sLastTouchAt = SystemClock.elapsedRealtime();
+                                onMonitorEvent(chain.getThisObject(), me);
                             }
                         } catch (Throwable t) {
                             log("monitor handler error: " + t);
@@ -256,6 +268,14 @@ public class HyperHand extends XposedModule {
         // 6) 提前注册配置接收器：否则要等第一次触摸才会注册，
         //    设置页的「保存」「预览遮罩」在冷启动后第一次点会没有反应。
         registerReceiverLater();
+
+        // 桌面点击识别。OS4 的桌面是 Flutter（APK 内无 dex，模块也注入不进该进程），
+        // 窗口里那套 NavStubView/DragController Hook 无处可挂；但桌面点击图标启动应用时
+        // 会自己打印 AppIconLaunchWrapper（含完整包名/Activity），
+        // 所以在 SystemUI（system uid，有 READ_LOGS）读日志来识别"点了哪个应用"。
+        // 必须放在 hookSystemUi：hookLauncher 在 OS4 上会被版本门禁直接 return。
+        startLauncherWatcher();
+
         markAliveLater();
     }
 
@@ -1399,6 +1419,31 @@ public class HyperHand extends XposedModule {
         installSlideLater(cl);
 
         markAliveLater();
+    }
+
+    /** 桌面点击识别：OS4 走日志适配器；OS3 仍由原有 Java Hook 负责。 */
+    private void startLauncherWatcher() {
+        if (sLauncherWatcher != null) return;
+        synchronized (HyperHand.class) {
+            if (sLauncherWatcher != null) return;
+            try {
+                LogcatLauncherAdapter a = new LogcatLauncherAdapter(
+                        Hooks.currentApplication(),
+                        new LogcatLauncherAdapter.Sink() {
+                    @Override
+                    public void onLauncherEvent(LauncherEvent event) {
+                        // 业务接入点：目前只落日志，后续规则/统计都从这里取。
+                        log("desktop launch " + event);
+                    }
+                });
+                a.start();
+                sLauncherWatcher = a;
+                log("LauncherWatcher started on " + OsVersion.describe()
+                        + " (" + a.stat() + ")");
+            } catch (Throwable t) {
+                log("LauncherWatcher start failed: " + t);
+            }
+        }
     }
 
     /** 延迟拿到 Application Context 后装配 ShortcutSlide；Hook 失败不影响桌面。 */

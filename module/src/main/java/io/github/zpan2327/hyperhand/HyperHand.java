@@ -157,7 +157,9 @@ public class HyperHand extends XposedModule {
     @Override
     public void onModuleLoaded(ModuleLoadedParam param) {
         Log.i(TAG, "module loaded: " + getFrameworkName() + " " + getFrameworkVersion()
-                + " (api " + getApiVersion() + "), process=" + param.getProcessName());
+                + " (api " + getApiVersion() + "), process=" + param.getProcessName()
+                + ", os=" + OsVersion.describe() + " (code=" + OsVersion.code() + ")"
+                + ", flutterLauncher=" + OsVersion.isFlutterLauncher());
         // 智能按键映射 PoC：system_server 进程内 Hook 音量键。
         // 用 isSystemServer() 作为第一入口 —— framework 类必须用系统 ClassLoader 加载。
         if (param.isSystemServer()) {
@@ -1250,7 +1252,16 @@ public class HyperHand extends XposedModule {
     // ------------------------------------------------------------------ Launcher
 
     private void hookLauncher(final ClassLoader cl) {
-        log("attached to Launcher");
+        // HyperOS 4 起桌面是 Flutter 实现：APK 内零个 dex，业务逻辑在 libapp.so 的
+        // Dart AOT 机器码里。NavStubView / DragController / StatusBarSwipeController /
+        // ShortcutMenuLayer 这些类在 Java 层已经不存在，装了也只会刷一串
+        // "class not found"。桌面侧改用模块自建的能力（见 QuickMenuOverlay）。
+        if (OsVersion.isFlutterLauncher()) {
+            log("launcher is Flutter on " + OsVersion.describe()
+                    + ", skip Java launcher hooks");
+            return;
+        }
+        log("attached to Launcher (os=" + OsVersion.describe() + ")");
         try {
             Class<?> navCls = hooks.findClass(CLS_NAV, cl);
             if (navCls == null) {

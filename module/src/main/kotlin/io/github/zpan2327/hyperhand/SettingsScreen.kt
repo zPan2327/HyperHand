@@ -117,6 +117,9 @@ fun SettingsScreen(
 
     // 高级参数展开态：旧版是 static，跨 Activity 重建保留；rememberSaveable 等价。
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
+    // HyperOS 4 起桌面是 Flutter，原来"长按图标弹菜单再滑选"这套 Hook 全部失效，
+    // 改成模块自己渲染菜单。这里给一个入口，先让人看到实际观感。
+    var showMenuPreview by remember { mutableStateOf(false) }
 
     // 按键映射总开关（写 RuleRepository，异步，失败要回退）。
     var smartKeyOn by remember {
@@ -428,6 +431,15 @@ fun SettingsScreen(
                     checked = values.slideEnabled,
                     onCheckedChange = { on -> vm.edit { it.copy(slideEnabled = on) } },
                 )
+                HyperNavRow(
+                    title = "预览快捷菜单",
+                    summary = if (OsVersion.isFlutterLauncher()) {
+                        "当前桌面为 Flutter 实现，菜单由模块自绘"
+                    } else {
+                        "当前桌面为 Java 实现，沿用系统菜单"
+                    },
+                    onClick = { showMenuPreview = true },
+                )
                 AnimatedVisibility(
                     visible = values.slideEnabled,
                     enter = expandVertically(
@@ -495,6 +507,53 @@ fun SettingsScreen(
             )
             }
         }
+        }
+
+        // 快捷菜单预览：半透明遮罩 + 模块自绘的菜单，验证观感与"不松手滑选"。
+        if (showMenuPreview) {
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { showMenuPreview = false },
+                properties = androidx.compose.ui.window.DialogProperties(
+                    usePlatformDefaultWidth = false,
+                ),
+            ) {
+                val items = remember { QuickMenuData.load(context, limit = 6) }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(androidx.compose.ui.graphics.Color(0x99000000)),
+                ) {
+                    QuickMenuPanel(
+                        items = items,
+                        onPick = { idx ->
+                            showMenuPreview = false
+                            val item = items.getOrNull(idx) ?: return@QuickMenuPanel
+                            val sid = item.shortcutId
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        if (sid != null) {
+                                            val la = context.getSystemService(
+                                                android.content.Context.LAUNCHER_APPS_SERVICE,
+                                            ) as? android.content.pm.LauncherApps
+                                            la?.startShortcut(
+                                                item.packageName, sid, null, null,
+                                                android.os.Process.myUserHandle(),
+                                            )
+                                        } else {
+                                            // 退回应用列表时没有 shortcutId，直接启动应用
+                                            val it2 = context.packageManager
+                                                .getLaunchIntentForPackage(item.packageName)
+                                            if (it2 != null) context.startActivity(it2)
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        onDismiss = { showMenuPreview = false },
+                    )
+                }
+            }
         }
 
         // 恢复默认参数的确认框（破坏性操作，先问再做）。

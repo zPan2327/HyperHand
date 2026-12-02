@@ -66,14 +66,40 @@ public final class KeyHookEntry {
         this.module = module;
     }
 
+
+    /** 读 /proc/self/cmdline 拿真实进程名（不依赖 Context，注入早期也能用）。 */
+    private static String currentProcessName() {
+        try {
+            byte[] buf = new byte[256];
+            try (java.io.FileInputStream in = new java.io.FileInputStream("/proc/self/cmdline")) {
+                int n = in.read(buf);
+                if (n > 0) {
+                    int end = 0;
+                    while (end < n && buf[end] != 0) end++;
+                    if (end > 0) return new String(buf, 0, end, "UTF-8");
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
     /** 由 onModuleLoaded(isSystemServer) / onPackageLoaded 调用，双入口幂等。 */
     public void install(ClassLoader cl) {
         Log.i(TAG, "KeyHookEntry.install called, uid=" + android.os.Process.myUid()
                 + ", cl=" + (cl == null ? "null" : cl.getClass().getName()));
-        // 只在 system_server（UID 1000）安装 —— 双入口可能在高程里从别的进程误触发。
-        // PhoneWindowManager 的按键逻辑只在 system_server 有实际意义。
-        if (android.os.Process.myUid() != android.os.Process.SYSTEM_UID) {
-            Log.i(TAG, "not system_server (uid=" + android.os.Process.myUid() + "), skip");
+        // 只允许 system_server。
+        //
+        // 只校验 UID 是不够的：SystemUI 的 UID 同样是 1000（SYSTEM_UID），
+        // 于是它也会通过校验，然后拿着 SystemUI 的 PathClassLoader 去翻
+        // services.jar 里的 PhoneWindowManager —— 必然 ClassNotFoundException。
+        // 真机日志（OS4）就是这个现象：uid=1000、PathClassLoader、6 个 classloader 全失败。
+        // 所以必须再按进程名卡一道。
+        final String proc = currentProcessName();
+        if (android.os.Process.myUid() != android.os.Process.SYSTEM_UID
+                || !"system_server".equals(proc)) {
+            Log.i(TAG, "not system_server (proc=" + proc + ", uid="
+                    + android.os.Process.myUid() + "), skip");
             return;
         }
         if (INSTALLED.get()) {

@@ -305,7 +305,7 @@
     <string name="anim_info_line2">Now %1$dms (×%2$s) · %3$s%4$s</string>
     <string name="anim_info_curve_unchanged"> (curve unchanged)</string>
     <string name="anim_info_measured">Last measured %1$dms</string>
-    <string name="app_description">One-handed mode enhancement: a larger bottom trigger area, velocity-based detection, native animations and exit gestures preserved</string>
+    <string name="app_description">Optimizes one-handed mode, shortcut menu swipe selection, and key mapping for HyperOS 3 and 4</string>
     <string name="section_personalize">Personalization</string>
     <string name="row_language">Language</string>
     <string name="row_language_summary">The interface refreshes immediately</string>

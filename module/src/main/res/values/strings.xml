@@ -307,7 +307,7 @@
     <string name="anim_info_line2">当前 %1$dms（×%2$s）· %3$s%4$s</string>
     <string name="anim_info_curve_unchanged">（未改动曲线）</string>
     <string name="anim_info_measured">上次实测 %1$dms</string>
-    <string name="app_description">单手模式增强：扩大底部触发区、按速度判定，保留原生动画与退出方式</string>
+    <string name="app_description">为 HyperOS 3、4 优化单手模式、菜单滑选与按键映射</string>
     <string name="section_personalize">个性化</string>
     <string name="row_language">语言</string>
     <string name="row_language_summary">切换后界面立即刷新</string>

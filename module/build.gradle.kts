@@ -20,7 +20,7 @@ plugins {
 //   已发布正式版 2.9.10 (20910) < beta (29903) < 正式版 3.0.2 (30002)
 // 于是测试版能覆盖安装到正式版上，正式版发布后也能把测试版顶掉。
 // ===========================================================================
-val defaultVersionName = "3.4.9"
+val defaultVersionName = "3.5.0"
 
 fun fromEnvOrProperty(name: String): String? =
     providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
@@ -65,7 +65,9 @@ val derivedVersionCode: Int = run {
 //   总开关统一「启用 + 功能名」；设置页文案重写去口语）。
 // 3.4.9 = 30409（横滑/竖滑方向仲裁对齐 LSPosed；底栏指示器过半即刷新、不再逐帧跟手；
 //   页面吸附 500ms；顶栏模糊降采样；设置页改 LazyColumn；概览页状态刷新修复）。
-val minVersionCode = 30409
+// 3.5.0 = 30500（澎湃 OS4 原生快捷菜单同触摸滑选 + .gnu_debugdata 运行时符号解析 +
+//   失败熔断；移除自绘菜单；修复界面空转卡顿）。
+val minVersionCode = 30500
 
 val versionCodeValue = fromEnvOrProperty("VERSION_CODE")?.toIntOrNull()
     ?: maxOf(derivedVersionCode, minVersionCode)
@@ -126,6 +128,10 @@ android {
     namespace = "io.github.zpan2327.hyperhand"
     compileSdk = 37
 
+    // HyperOS 4 的桌面是 Flutter（APK 内无 dex），Java 入口不会被触发，
+    // 只能靠 native 库站进桌面进程（META-INF/xposed/native_init.list）。
+    ndkVersion = "30.0.16248370"
+
     defaultConfig {
         applicationId = "io.github.zpan2327.hyperhand"
         // 原来是 31（手工 aapt2 不跑 manifest 合并，所以从没撞上依赖的 minSdk）。
@@ -136,6 +142,23 @@ android {
         targetSdk = 36
         versionCode = versionCodeValue
         versionName = versionNameValue
+
+        externalNativeBuild {
+            cmake {
+                // 只带自己的 C++ 运行时，避免和系统 libc++ 冲突
+                arguments += listOf("-DANDROID_STL=c++_static")
+            }
+        }
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     signingConfigs {

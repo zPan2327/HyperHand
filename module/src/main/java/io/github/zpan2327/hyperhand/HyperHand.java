@@ -276,6 +276,9 @@ public class HyperHand extends XposedModule {
         // 必须放在 hookSystemUi：hookLauncher 在 OS4 上会被版本门禁直接 return。
         startLauncherWatcher();
 
+        // OS4 原生快捷菜单 + 同触摸滑选（Phase 1 验证）：只画行高亮 + 松手原生 tap 回放。
+        startOs4NativeMenuHostLater();
+
         markAliveLater();
     }
 
@@ -1444,6 +1447,37 @@ public class HyperHand extends XposedModule {
                 log("LauncherWatcher start failed: " + t);
             }
         }
+    }
+
+    /**
+     * OS4 原生快捷菜单协作层（SystemUI 侧）：只画行高亮 + 松手注入原生 tap。
+     * 拿不到 Application Context 时延迟重试；启动失败只记日志，不影响其它功能。
+     */
+    private void startOs4NativeMenuHostLater() {
+        if (!OsVersion.isFlutterLauncher()) return;
+        final Handler h = new Handler(Looper.getMainLooper());
+        h.postDelayed(new Runnable() {
+            int tries = 0;
+
+            @Override
+            public void run() {
+                Context ctx = Hooks.currentApplication();
+                if (ctx == null && tries++ < 30) {
+                    h.postDelayed(this, 500);
+                    return;
+                }
+                if (ctx == null) {
+                    log("Os4NativeMenuHost: no context after retries");
+                    return;
+                }
+                try {
+                    Os4NativeMenuHost.start(ctx);
+                    log("Os4NativeMenuHost started");
+                } catch (Throwable t) {
+                    log("Os4NativeMenuHost start failed: " + t);
+                }
+            }
+        }, 500);
     }
 
     /** 延迟拿到 Application Context 后装配 ShortcutSlide；Hook 失败不影响桌面。 */

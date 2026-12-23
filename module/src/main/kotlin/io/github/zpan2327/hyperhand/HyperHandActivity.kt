@@ -259,6 +259,7 @@ private fun HyperHandApp(
                 else -> AboutScreen(
                     statusInsetPx = statusPx,
                     bottomInsetPx = bottomPx,
+                    active = pagerState.currentPage == 2,
                     onOpenCredits = {
                         context.startActivity(
                             android.content.Intent(context, io.github.zpan2327.hyperhand.credits.CreditsActivity::class.java),

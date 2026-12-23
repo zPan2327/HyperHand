@@ -41,10 +41,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Alignment.Companion.CenterHorizontally
@@ -149,21 +149,10 @@ private const val GRAVITY_ANGLE_STEP_RAD = (3.0 * PI / 180.0).toFloat()
  */
 @Composable
 private fun rememberQuantizedGravityAngle(): State<Float> {
-    val tiltState = rememberDeviceTilt()
-    return remember(tiltState) {
-        derivedStateOf {
-            val tilt = tiltState.value
-            val gx = tilt.gravityX
-            val gy = tilt.gravityY
-            val gMagSq = gx * gx + gy * gy
-            if (gMagSq > GRAVITY_DIR_THRESHOLD_SQ) {
-                (atan2(gy, gx) / GRAVITY_ANGLE_STEP_RAD).roundToInt() * GRAVITY_ANGLE_STEP_RAD
-            } else {
-                // Near-flat: the in-plane gravity direction is unstable, pin to (0, -1).
-                (-PI / 2).toFloat()
-            }
-        }
-    }
+    // 不再使用 miuix 的 rememberDeviceTilt()：它以 SENSOR_DELAY_GAME(~50Hz) 持续在主线程
+    // 回调并做旋转矩阵运算，App 静止不操作时也会长期占用约 20% CPU（掉帧/发热）。
+    // 底栏高光方向对这种微倾角不敏感，固定向下即可，零传感器开销。
+    return remember { mutableFloatStateOf((-PI / 2).toFloat()) }
 }
 
 /**
@@ -341,27 +330,36 @@ internal fun IosLiquidGlassNavigationBar(
     // 追目标的极小滞后就是「阻尼跟手」，不存在慢半拍。同一时刻的唯一性由
     // selfGesturing / handoffPending 保证：手势窗口内位置归拖拽；松手后等 pager
     // 追上指示器（或指示器自行落位）再接管，交接处不会反向拉扯。
+    //
+    // 注意：这里**不能**用 `while(true) { withFrameMillis {} }` 无条件逐帧空转——
+    // 那会让整个 App 静止时也 120Hz 持续渲染（CPU 96%、掉帧、发热）。
+    // 改用 snapshotFlow：只有外部 position 真的变化（或交接状态变化）时才唤醒；
+    // 未传 position（默认 { null }）时永远挂起，零帧请求。
     val latestPosition by rememberUpdatedState(position)
     LaunchedEffect(dampedDrag) {
         var last = Float.NaN
-        while (true) {
-            withFrameMillis {
-                val pos = latestPosition() ?: return@withFrameMillis
-                if (selfGesturing) return@withFrameMillis
-                if (handoffPending) {
-                    val pillSettled = abs(dampedDrag.value - dampedDrag.targetValue) < 0.001f
-                    val caughtUp = abs(pos - dampedDrag.value) < 0.05f
-                    if (pillSettled || caughtUp) {
-                        handoffPending = false
-                        last = Float.NaN
-                    } else {
-                        return@withFrameMillis
-                    }
+        snapshotFlow {
+            if (selfGesturing) return@snapshotFlow null
+            val pos = latestPosition() ?: return@snapshotFlow null
+            // 读 handoffPending / dampedDrag.value：交接期间弹簧落位时能重新发射
+            Triple(pos, handoffPending, dampedDrag.value)
+        }.collect { st ->
+            if (st == null) return@collect
+            val pos = st.first
+            if (selfGesturing) return@collect
+            if (st.second) {
+                val pillSettled = abs(dampedDrag.value - dampedDrag.targetValue) < 0.001f
+                val caughtUp = abs(pos - dampedDrag.value) < 0.05f
+                if (pillSettled || caughtUp) {
+                    handoffPending = false
+                    last = Float.NaN
+                } else {
+                    return@collect
                 }
-                if (pos != last) {
-                    last = pos
-                    dampedDrag.updateValue(pos)
-                }
+            }
+            if (pos != last) {
+                last = pos
+                dampedDrag.updateValue(pos)
             }
         }
     }

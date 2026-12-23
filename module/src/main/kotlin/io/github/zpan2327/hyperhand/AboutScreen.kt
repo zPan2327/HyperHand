@@ -102,14 +102,18 @@ fun AboutScreen(
     statusInsetPx: Int,
     bottomInsetPx: Int,
     onOpenCredits: () -> Unit,
+    active: Boolean = true,
 ) {
     val colors = hyperColors
     val context = LocalContext.current
     val density = LocalDensity.current
 
     // 背景动画的时间源：只在 draw 阶段读，不触发重组（每帧写 state 的是同一个值）。
+    // 只在「关于」页实际可见时逐帧推进；Pager 预加载相邻页时若也空转，会让整个 App
+    // 静止时仍 120Hz 持续渲染（CPU 烧满、掉帧）。
     val washTime = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
         val start = withFrameMillis { it }
         while (true) {
             withFrameMillis { washTime.floatValue = (it - start) / 1000f }

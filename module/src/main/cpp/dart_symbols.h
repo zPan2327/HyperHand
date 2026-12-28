@@ -12,9 +12,9 @@
 //   com.miui.home RELEASE-8.01.03.343-261102-12071722-R
 //   libapp.so 构建时间 2026-12-07 17:40（32733680 字节）
 //   .gnu_debugdata @0x1e80108 size 0xb7594
-// 桌面升级后 VA 会整体漂移（旧 8.01.02 的 0x14f00fc 在 8.01.03 已指向别的函数，
-// 会造成长按行为异常）。libapp_probe.cpp 里对唯一启用的 hook 目标做了入口 4 条
-// 指令的 expect 校验，不匹配就拒绝安装（HyperLight 的 PLAN patch expect 思路）。
+// 桌面升级后 VA 会整体漂移，因此本表不再用于 hook 安装（安装只认运行时
+// .gnu_debugdata 解析结果，解析不到直接 fail-closed 跳过），仅保留给
+// debug.hh.sym=1 时的离线参考 dump；dump 读取前还会做可读映射校验。
 #ifndef HYPERHAND_DART_SYMBOLS_H
 #define HYPERHAND_DART_SYMBOLS_H
 

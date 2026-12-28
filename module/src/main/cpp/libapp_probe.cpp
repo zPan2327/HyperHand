@@ -9,12 +9,14 @@
 #include "dart_symbols.h"
 #include "inline_hook.h"
 #include "runtime_resolver.h"
+#include "safe_mem.h"
 
 #include <android/log.h>
 #include <string.h>
 #include <stdio.h>
 #include <elf.h>
 #include <sys/mman.h>
+#include <sys/system_properties.h>
 
 extern "C" void hook_handler(uint64_t *regs, void *user);
 void launcher_dart_geom_install(uintptr_t base);
@@ -48,6 +50,15 @@ static bool valid_dart_entry_shape(const uint32_t w[4]) {
 static const uint32_t kDartSnapshotMagic = 0xF5F5FFFB;
 static const uint32_t kDartSnapshotMagicBe = 0xFBFFF5F5;
 
+// 静态符号表 dump 默认关闭：表里的 VA 来自旧版桌面，升级后可能已漂进
+// PT_LOAD 之间的 PROT_NONE 空洞，逐条解引用会直接把桌面进程带走。
+// 需要排障时用 setprop debug.hh.sym 1 打开；打开后每条仍走 hh_safe_read 校验。
+static bool sym_dump_enabled() {
+    char prop[PROP_VALUE_MAX] = {0};
+    __system_property_get("debug.hh.sym", prop);
+    return prop[0] == '1';
+}
+
 // 在内存里找 Dart snapshot magic。
 static void scan_dart_magic(const uint8_t *data, size_t len, const char *label) {
     if (!data || len < 4) return;
@@ -78,6 +89,9 @@ void probe_libapp(uintptr_t base, size_t memsz) {
              rt->getVisualHeight, rt->calcShortcutMenuPositionAtPoint,
              rt->calcPositionInfo, rt->motionV2Rva, rt->motionV2Size);
     }
+    // 诊断性扫描（dart magic / 静态符号表）默认关闭；整段只读扫描开销不小，
+    // 且静态 VA 已不可信，需要时用 setprop debug.hh.sym 1 打开。
+    const bool dbg_sym = sym_dump_enabled();
 
     const uint8_t *buf = reinterpret_cast<const uint8_t *>(base);
     const Elf64_Ehdr *eh = reinterpret_cast<const Elf64_Ehdr *>(buf);
@@ -130,7 +144,8 @@ void probe_libapp(uintptr_t base, size_t memsz) {
                      name, sh.sh_type, (unsigned long)sh.sh_flags,
                      (unsigned long)sh.sh_offset, (unsigned long)sh.sh_addr,
                      (unsigned long)sh.sh_size, (unsigned long)(base + sh.sh_addr));
-                if (sh.sh_addr + sh.sh_size <= memsz)
+                if (dbg_sym && sh.sh_addr + sh.sh_size <= memsz &&
+                    hh_is_readable(base + sh.sh_addr, sh.sh_size))
                     scan_dart_magic(buf + sh.sh_addr, sh.sh_size, name);
             }
         }
@@ -140,31 +155,41 @@ void probe_libapp(uintptr_t base, size_t memsz) {
     }
 
     // 兜底：扫第一个只读 PT_LOAD 段（Dart snapshot 通常在 .rodata）。
-    for (int i = 0; i < eh->e_phnum; ++i) {
-        const Elf64_Phdr &ph = phdrs[i];
-        if (ph.p_type == PT_LOAD && (ph.p_flags & PF_R) && !(ph.p_flags & PF_W) &&
-            ph.p_vaddr + ph.p_filesz <= memsz) {
-            scan_dart_magic(buf + ph.p_vaddr, ph.p_filesz, "ro-PT_LOAD");
-            break;
+    if (dbg_sym) {
+        for (int i = 0; i < eh->e_phnum; ++i) {
+            const Elf64_Phdr &ph = phdrs[i];
+            if (ph.p_type == PT_LOAD && (ph.p_flags & PF_R) && !(ph.p_flags & PF_W) &&
+                ph.p_vaddr + ph.p_filesz <= memsz && ph.p_filesz > 0 &&
+                hh_is_readable(base + ph.p_vaddr, ph.p_filesz)) {
+                scan_dart_magic(buf + ph.p_vaddr, ph.p_filesz, "ro-PT_LOAD");
+                break;
+            }
         }
     }
 
-    // --- 验证符号 VA → 运行地址的换算，并 dump 入口机器码 ---
-    // 这一步只读、不 patch，纯粹确认 base+VA 指向的是合法指令。
-    // Dart AOT 函数入口典型是 "stp x29, x30, [sp, #-N]!" => 0xa9bfxxxx。
-    LOGI("=== dump %d target symbols (base=0x%lx) ===", kDartSymbolCount,
-         (unsigned long)base);
-    for (int i = 0; i < kDartSymbolCount; ++i) {
-        const DartSymbol &sym = kDartSymbols[i];
-        uintptr_t addr = base + sym.va;
-        if (sym.va + sym.size > memsz) {
-            LOGW("SYM %-52s va=0x%x OUT OF RANGE (memsz=0x%zx)", sym.name, sym.va, memsz);
-            continue;
+    // --- 调试用：dump 静态表 VA 入口机器码（默认关闭） ---
+    // 只读、不 patch。memsz 是全部 PT_LOAD 的总跨度（含段间空洞），所以
+    // 「va+size <= memsz」并不代表可读，读取前必须由 hh_safe_read 查映射。
+    if (dbg_sym) {
+        LOGI("=== dump %d target symbols (base=0x%lx) ===", kDartSymbolCount,
+             (unsigned long)base);
+        for (int i = 0; i < kDartSymbolCount; ++i) {
+            const DartSymbol &sym = kDartSymbols[i];
+            uintptr_t addr = base + sym.va;
+            if ((uint64_t)sym.va + sym.size > memsz) {
+                LOGW("SYM %-52s va=0x%x OUT OF RANGE (memsz=0x%zx)", sym.name, sym.va, memsz);
+                continue;
+            }
+            uint32_t code[4] = {0, 0, 0, 0};
+            if (!hh_safe_read(addr, code, sizeof(code))) {
+                LOGW("SYM %-52s va=0x%x addr=0x%lx UNMAPPED (skip)",
+                     sym.name, sym.va, (unsigned long)addr);
+                continue;
+            }
+            LOGI("SYM %-52s va=0x%x -> addr=0x%lx size=%u insn0=%08x insn1=%08x insn2=%08x insn3=%08x",
+                 sym.name, sym.va, (unsigned long)addr, sym.size,
+                 code[0], code[1], code[2], code[3]);
         }
-        const uint32_t *code = reinterpret_cast<const uint32_t *>(addr);
-        LOGI("SYM %-52s va=0x%x -> addr=0x%lx size=%u insn0=%08x insn1=%08x insn2=%08x insn3=%08x",
-             sym.name, sym.va, (unsigned long)addr, sym.size,
-             code[0], code[1], code[2], code[3]);
     }
 
     // --- 安装观测型 inline hook ---
@@ -173,59 +198,34 @@ void probe_libapp(uintptr_t base, size_t memsz) {
     // `_handleTapUp` 等 Flutter 手势热路径（12-02 已实证会破坏手势状态机）。
     // handler 只做只读扫描 + 打一行 `MENU_REQ ...` 日志，由 SystemUI 侧接管 UI。
     //
-    // 版本保护：装之前必须核对入口 4 条指令（RELEASE-8.01.03.343 实测
-    // a9bf79fd aa0f03fd d10081ef aa0303e5）。桌面升级后 VA 漂移时这里会拒绝安装，
-    // 而不是把旧地址上的无辜函数改成跳板（12-19 事故复盘）。
+    // 版本保护：只使用运行时 .gnu_debugdata 解析出的 VA（桌面升级自适应），
+    // 解析不到直接跳过 —— 不再用旧版静态表兜底，因为旧 VA 在新版 libapp.so 里
+    // 可能已漂移到 PROT_NONE 空洞或别的函数上（读会 SIGSEGV，写会把无辜函数改坏）。
+    // 装之前仍用 valid_dart_entry_shape 校验入口 4 条指令形状。
     constexpr bool kEnableShortcutMenuHook = true;
     static volatile int s_hooked = 0;
     if (kEnableShortcutMenuHook && !s_hooked) {
         static const char *const kTargetName = "Workspace._showShortcutMenu";
-        static const uint32_t kExpect[4] = {0xa9bf79fdU, 0xaa0f03fdU, 0xd10081efU, 0xaa0303e5U};
-        uint32_t va = 0;
-        const char *src = "static";
-        // 优先运行时符号解析（桌面升级自适应）；解析不到再退回硬编码表（带精确入口校验）。
-        if (rt && rt->showShortcutMenu) {
-            va = rt->showShortcutMenu;
-            src = "runtime";
-        } else {
-            for (int i = 0; i < kDartSymbolCount; ++i) {
-                if (strcmp(kDartSymbols[i].name, kTargetName) == 0) {
-                    va = kDartSymbols[i].va;
-                    break;
-                }
-            }
-        }
+        s_hooked = 1;
+        uint32_t va = (rt && rt->showShortcutMenu) ? rt->showShortcutMenu : 0;
         if (va) {
             uintptr_t target = base + va;
             uint32_t got[4] = {0, 0, 0, 0};
-            memcpy(got, reinterpret_cast<const void *>(target), sizeof(got));
-            bool ok;
-            if (strcmp(src, "runtime") == 0) {
-                ok = valid_dart_entry_shape(got);
-                if (!ok) {
-                    LOGW("REFUSE runtime hook %s va=0x%x: bad prologue/PC-rel %08x %08x %08x %08x",
-                         kTargetName, va, got[0], got[1], got[2], got[3]);
-                }
+            if (!hh_safe_read(target, got, sizeof(got))) {
+                LOGW("REFUSE runtime hook %s va=0x%x: target unmapped", kTargetName, va);
+            } else if (!valid_dart_entry_shape(got)) {
+                LOGW("REFUSE runtime hook %s va=0x%x: bad prologue/PC-rel %08x %08x %08x %08x",
+                     kTargetName, va, got[0], got[1], got[2], got[3]);
             } else {
-                ok = memcmp(got, kExpect, sizeof(got)) == 0;
-                if (!ok) {
-                    LOGW("REFUSE hook %s va=0x%x: entry mismatch "
-                         "got=%08x %08x %08x %08x expect=%08x %08x %08x %08x",
-                         kTargetName, va, got[0], got[1], got[2], got[3],
-                         kExpect[0], kExpect[1], kExpect[2], kExpect[3]);
-                }
-            }
-            if (ok) {
                 int rc = install_inline_hook(
                     target, reinterpret_cast<uintptr_t>(&hook_handler),
                     const_cast<char *>("MENU"));
-                LOGI("hook %-55s va=0x%x src=%s got=%08x %08x %08x %08x rc=%d",
-                     kTargetName, va, src, got[0], got[1], got[2], got[3], rc);
+                LOGI("hook %-55s va=0x%x src=runtime got=%08x %08x %08x %08x rc=%d",
+                     kTargetName, va, got[0], got[1], got[2], got[3], rc);
             }
         } else {
-            LOGW("hook %s: unresolved symbol, skip", kTargetName);
+            LOGW("hook %s: runtime symbol unresolved, skip (fail-closed)", kTargetName);
         }
-        s_hooked = 1;
     }
 
     // 菜单关闭入口 ShortcutMenuHelper.hideOverlay：只用来通知输入探针「菜单已关闭」，
@@ -233,38 +233,26 @@ void probe_libapp(uintptr_t base, size_t memsz) {
     static volatile int s_hide_hooked = 0;
     if (!s_hide_hooked) {
         static const char *const kHideName = "ShortcutMenuHelper.hideOverlay";
-        static const uint32_t kHideExpect[4] = {
-                0xa9bf79fdU, 0xaa0f03fdU, 0xd10561efU, 0xf81f83b6U};
-        uint32_t hva = 0;
-        const char *hsrc = "static";
-        if (rt && rt->hideShortcutMenuOverlay) {
-            hva = rt->hideShortcutMenuOverlay;
-            hsrc = "runtime";
-        } else {
-            hva = 0x1bfe0f0U;
-        }
+        s_hide_hooked = 1;
+        uint32_t hva = (rt && rt->hideShortcutMenuOverlay) ? rt->hideShortcutMenuOverlay : 0;
         if (hva) {
             uintptr_t target = base + hva;
             uint32_t got[4] = {0, 0, 0, 0};
-            memcpy(got, reinterpret_cast<const void *>(target), sizeof(got));
-            bool ok;
-            if (strcmp(hsrc, "runtime") == 0) {
-                ok = valid_dart_entry_shape(got);
-            } else {
-                ok = memcmp(got, kHideExpect, sizeof(got)) == 0;
-            }
-            if (!ok) {
+            if (!hh_safe_read(target, got, sizeof(got))) {
+                LOGW("REFUSE hide hook %s va=0x%x: target unmapped", kHideName, hva);
+            } else if (!valid_dart_entry_shape(got)) {
                 LOGW("REFUSE hide hook %s va=0x%x: bad entry %08x %08x %08x %08x",
                      kHideName, hva, got[0], got[1], got[2], got[3]);
             } else {
                 int rc = install_inline_hook(
                     target, reinterpret_cast<uintptr_t>(&hook_handler),
                     const_cast<char *>("HIDE"));
-                LOGI("hook %-55s va=0x%x src=%s got=%08x %08x %08x %08x rc=%d",
-                     kHideName, hva, hsrc, got[0], got[1], got[2], got[3], rc);
+                LOGI("hook %-55s va=0x%x src=runtime got=%08x %08x %08x %08x rc=%d",
+                     kHideName, hva, got[0], got[1], got[2], got[3], rc);
             }
+        } else {
+            LOGW("hide hook %s: runtime symbol unresolved, skip (fail-closed)", kHideName);
         }
-        s_hide_hooked = 1;
     }
 
     // Phase 0 / U3：原生菜单几何返回捕获（冷函数：calcAdaptiveMenuWidth /

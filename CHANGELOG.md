@@ -2,6 +2,16 @@
 
 所有值得注意的改动都会记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [3.5.1] - 2026-12-28
+
+> versionCode 30501，可直接覆盖安装 3.5.0（30500）。**升级后请在「概览」页点右上角重启按钮，三个作用域全选**（或重启手机）。
+
+### 修复
+- **HyperOS 4 / Android 17 桌面崩溃循环（#2）**：native 探针启动时无条件遍历旧版桌面的静态符号表并解引用 `base + va`，`HomeGetXController._handleMenuLongPress` 的旧 VA 在新桌面 `libapp.so` 中落入 `PT_LOAD` 之间的 `PROT_NONE` 空洞，直接触发 `SIGSEGV`。
+  - 静态符号表 dump 与 dart magic 扫描默认关闭（仅在 `debug.hh.sym=1` 时执行），所有读取前先经 `/proc/self/maps` 校验整段可读。
+  - 移除三处静态 RVA 回退：`Workspace._showShortcutMenu` / `ShortcutMenuHelper.hideOverlay`、`on_motion_event_v2` 以及 Dart 几何探针四个函数全部只认运行时 `.gnu_debugdata` 解析结果；解析不到或目标不可读直接 fail-closed 跳过，不再拿旧地址硬装。
+- **OS4 快捷菜单滑选运行一段时间后失效**：`Os4NativeMenuHost` 的 logcat 读取线程在子进程退出 / EOF 后静默结束且不会重连，导致收不到 `MENU_REQ / GEOM / HOVER / PASS UP`、也不再注入点击。改为自动重连（1s 间隔）并补上 attach / EOF 日志。
+
 ## [3.5.0] - 2026-12-23
 
 > versionCode 30500，可直接覆盖安装 3.4.9（30409）。**升级后请在「概览」页点右上角重启按钮，三个作用域全选**（或重启手机）。

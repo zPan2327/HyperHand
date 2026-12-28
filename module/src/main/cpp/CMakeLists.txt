@@ -5,6 +5,7 @@ add_library(hyperhand_native SHARED
         hyperhand_native.cpp
         libapp_probe.cpp
         runtime_resolver.cpp
+        safe_mem.cpp
         launcher_touch_probe.cpp
         launcher_dart_geom.cpp
         dart_geom_shim.S

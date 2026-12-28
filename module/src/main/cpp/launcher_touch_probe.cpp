@@ -20,6 +20,7 @@
 
 #include "launcher_touch_probe.h"
 #include "runtime_resolver.h"
+#include "safe_mem.h"
 
 #include <android/log.h>
 #include <dlfcn.h>
@@ -41,9 +42,9 @@
 
 namespace {
 
-// 当前桌面版本：libapp_launcher.so on_motion_event_v2 (FlutterSceneWrapper<...LauncherUi>)
-static const uint32_t kMotionV2Rva = 0x7a442cU;
-static const uint32_t kMotionV2Expect[4] = {0xd101c3ffU, 0xa9037bfdU, 0xa9045ff8U, 0xa90557f6U};
+// on_motion_event_v2 (FlutterSceneWrapper<...LauncherUi>) 的 RVA 只接受运行时
+// 从 libapp_launcher.so .gnu_debugdata 解析出的结果；解析不到直接不安装（fail-closed），
+// 不再回退旧版硬编码 RVA —— 新桌面里旧 RVA 可能落进空洞（读即 SIGSEGV）或别的函数。
 // 接管生命周期绑定「本次手势」：只要原生菜单仍处于打开状态（g_menu_open，由 Dart
 // hideOverlay hook 维护），滑选可持续任意时长（每吞一次 MOVE 续期）；超时窗口仅在
 // 菜单关闭 hook 失灵时兜底。UP / CANCEL / 新 DOWN（上一根手指已结束）/ hide 立即结束。
@@ -209,17 +210,8 @@ static void *make_call_trampoline(uintptr_t target, const uint32_t orig[4]) {
 }
 
 // 入口 16 字节替换为 ldr x16,#8 ; br x16 ; .quad replacement（只支持前 4 条非 PC 相对指令）。
-// expect == nullptr 表示调用方已按运行时解析 + 通用形状校验通过。
-static int patch_entry(uintptr_t target, uintptr_t replacement, const uint32_t *expect) {
-    if (expect) {
-        uint32_t got[4] = {0, 0, 0, 0};
-        memcpy(got, (const void *)target, 16);
-        if (memcmp(got, expect, 16) != 0) {
-            LOGW("REFUSE hook target=0x%lx entry mismatch got=%08x %08x %08x %08x",
-                 (unsigned long)target, got[0], got[1], got[2], got[3]);
-            return -1;
-        }
-    }
+// 调用方已按运行时解析 + 可读性校验 + 通用形状校验通过。
+static int patch_entry(uintptr_t target, uintptr_t replacement) {
     long ps = sysconf(_SC_PAGESIZE);
     if (ps <= 0) ps = 4096;
     uintptr_t page = target & ~(uintptr_t)(ps - 1);
@@ -493,24 +485,23 @@ void launcher_touch_probe_install(uintptr_t base) {
         return;
     }
     const HhRuntimeTargets *rt = hh_runtime_resolve_once();
-    bool runtime = (rt && rt->motionV2Rva != 0);
-    uint32_t rva = runtime ? rt->motionV2Rva : kMotionV2Rva;
+    uint32_t rva = (rt && rt->ready) ? rt->motionV2Rva : 0;
+    if (!rva) {
+        LOGW("launcher hook: runtime on_motion_event_v2 unresolved, skip (fail-closed)");
+        return;
+    }
     uintptr_t addr = base + rva;
-    LOGI("launcher probe begin base=0x%lx rva=0x%x src=%s target=0x%lx",
-         (unsigned long)base, rva, runtime ? "runtime" : "static", (unsigned long)addr);
+    LOGI("launcher probe begin base=0x%lx rva=0x%x target=0x%lx",
+         (unsigned long)base, rva, (unsigned long)addr);
     uint32_t orig[4] = {0, 0, 0, 0};
-    memcpy(orig, (const void *)addr, 16);
-    if (runtime) {
-        if (!valid_rust_entry_shape(orig)) {
-            LOGW("REFUSE launcher hook runtime rva=0x%x bad prologue/PC-rel "
-                 "got=%08x %08x %08x %08x", rva, orig[0], orig[1], orig[2], orig[3]);
-            return;
-        }
-    } else if (memcmp(orig, kMotionV2Expect, 16) != 0) {
-        LOGW("REFUSE launcher hook v2 rva=0x%x entry mismatch "
-             "got=%08x %08x %08x %08x expect=%08x %08x %08x %08x",
-             rva, orig[0], orig[1], orig[2], orig[3],
-             kMotionV2Expect[0], kMotionV2Expect[1], kMotionV2Expect[2], kMotionV2Expect[3]);
+    if (!hh_safe_read(addr, orig, sizeof(orig))) {
+        LOGW("REFUSE launcher hook rva=0x%x target=0x%lx unmapped",
+             rva, (unsigned long)addr);
+        return;
+    }
+    if (!valid_rust_entry_shape(orig)) {
+        LOGW("REFUSE launcher hook runtime rva=0x%x bad prologue/PC-rel "
+             "got=%08x %08x %08x %08x", rva, orig[0], orig[1], orig[2], orig[3]);
         return;
     }
     void *tramp = make_call_trampoline(addr, orig);
@@ -519,8 +510,7 @@ void launcher_touch_probe_install(uintptr_t base) {
         return;
     }
     g_origV2 = (OnMotionV2Fn)tramp;
-    int rc = patch_entry(addr, (uintptr_t)&hh_on_motion_event_v2,
-                         runtime ? nullptr : kMotionV2Expect);
-    LOGI("launcher hook[v2] rva=0x%x src=%s addr=0x%lx tramp=%p rc=%d",
-         rva, runtime ? "runtime" : "static", (unsigned long)addr, tramp, rc);
+    int rc = patch_entry(addr, (uintptr_t)&hh_on_motion_event_v2);
+    LOGI("launcher hook[v2] rva=0x%x src=runtime addr=0x%lx tramp=%p rc=%d",
+         rva, (unsigned long)addr, tramp, rc);
 }

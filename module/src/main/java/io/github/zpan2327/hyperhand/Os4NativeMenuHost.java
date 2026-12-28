@@ -568,23 +568,38 @@ public final class Os4NativeMenuHost {
     }
 
     private void readerLoop() {
-        Process proc = null;
-        try {
-            ProcessBuilder pb = new ProcessBuilder("logcat", "-v", "brief", "-T", "1",
-                    "-s", "HyperHandHook:I", "HyperHandGeom:I", "HyperHandTouch:I",
-                    "hyper_launcher_app:I");
-            pb.redirectErrorStream(true);
-            proc = pb.start();
-            BufferedReader br = new BufferedReader(new InputStreamReader(proc.getInputStream()));
-            String line;
-            while ((line = br.readLine()) != null) {
-                final String l = line;
-                h.post(() -> handleLine(l));
+        // logcat 子进程可能被系统清理 / 流被截断；线程一旦退出模块就再也收不到
+        // MENU_REQ / GEOM / HOVER / PASS UP，滑选会静默失效直到重启 SystemUI。
+        // 与 LogcatLauncherAdapter 一样做成断线重连，保证长期可用。
+        while (true) {
+            Process proc = null;
+            try {
+                ProcessBuilder pb = new ProcessBuilder("logcat", "-v", "brief", "-T", "1",
+                        "-s", "HyperHandHook:I", "HyperHandGeom:I", "HyperHandTouch:I",
+                        "hyper_launcher_app:I");
+                pb.redirectErrorStream(true);
+                proc = pb.start();
+                Log.i(TAG, "logcat reader attached");
+                try (BufferedReader br = new BufferedReader(
+                        new InputStreamReader(proc.getInputStream()))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        final String l = line;
+                        h.post(() -> handleLine(l));
+                    }
+                }
+                Log.w(TAG, "logcat reader EOF, reconnecting");
+            } catch (Throwable t) {
+                Log.w(TAG, "logcat reader failed: " + t);
+            } finally {
+                if (proc != null) proc.destroy();
             }
-        } catch (Throwable t) {
-            Log.w(TAG, "logcat reader failed: " + t);
-        } finally {
-            if (proc != null) proc.destroy();
+            try {
+                Thread.sleep(1000L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
         }
     }
 }

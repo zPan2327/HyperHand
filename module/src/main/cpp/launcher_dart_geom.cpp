@@ -23,6 +23,7 @@
 #include <atomic>
 
 #include "runtime_resolver.h"
+#include "safe_mem.h"
 
 #define LOG_TAG "HyperHandGeom"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -148,16 +149,7 @@ static bool valid_dart_entry_shape(const uint32_t w[4]) {
     return true;
 }
 
-static int patch_entry(uintptr_t target, uintptr_t replacement, const uint32_t *expect) {
-    if (expect) {
-        uint32_t got[4] = {0, 0, 0, 0};
-        memcpy(got, (const void *)target, 16);
-        if (memcmp(got, expect, 16) != 0) {
-            LOGW("REFUSE geom hook target=0x%lx entry mismatch got=%08x %08x %08x %08x",
-                 (unsigned long)target, got[0], got[1], got[2], got[3]);
-            return -1;
-        }
-    }
+static int patch_entry(uintptr_t target, uintptr_t replacement) {
     long ps = sysconf(_SC_PAGESIZE);
     if (ps <= 0) ps = 4096;
     uintptr_t page = target & ~(uintptr_t)(ps - 1);
@@ -709,60 +701,54 @@ void launcher_dart_geom_install(uintptr_t base) {
         LOGI("geom probe disabled by debug.hh.geom=0");
         return;
     }
+    // 只使用运行时 .gnu_debugdata 解析出的 VA；解析不到就跳过（fail-closed），
+    // 不再回退静态 RVA —— 旧版 VA 在新版 libapp.so 里可能已落进空洞或指向别的函数。
     const HhRuntimeTargets *rt = hh_runtime_resolve_once();
+    if (!rt || !rt->ready) {
+        LOGW("geom probe: runtime symbols unresolved, skip (fail-closed)");
+        return;
+    }
     struct Target {
         const char *name;
-        uint32_t static_rva;
-        uint32_t runtime_va;
-        uint32_t expect[4];
+        uint32_t va;
         uintptr_t shim;
         void **orig_slot;
     } targets[] = {
-        {"width", 0x13a1bc8U, rt ? rt->calcAdaptiveMenuWidth : 0U,
-         {0xa9bf79fdU, 0xaa0f03fdU, 0xd10161efU, 0xf81f83a1U},
+        {"width", rt->calcAdaptiveMenuWidth,
          (uintptr_t)&hh_dart_shim_width, &g_hh_orig_width},
-        {"height", 0x139f270U, rt ? rt->getVisualHeight : 0U,
-         {0xa9bf79fdU, 0xaa0f03fdU, 0xd10201efU, 0xaa0103e0U},
+        {"height", rt->getVisualHeight,
          (uintptr_t)&hh_dart_shim_height, &g_hh_orig_height},
-        {"pos", 0x139ef24U, rt ? rt->calcShortcutMenuPositionAtPoint : 0U,
-         {0xa9bf79fdU, 0xaa0f03fdU, 0xd10101efU, 0xf81f83a1U},
+        {"pos", rt->calcShortcutMenuPositionAtPoint,
          (uintptr_t)&hh_dart_shim_pos, &g_hh_orig_pos},
-        {"calcinfo", 0x1399a74U, rt ? rt->calcPositionInfo : 0U,
-         {0xa9bf79fdU, 0xaa0f03fdU, 0xd10141efU, 0xaa0103e4U},
+        {"calcinfo", rt->calcPositionInfo,
          (uintptr_t)&hh_dart_shim_calcinfo, &g_hh_orig_calcinfo},
     };
-    LOGI("geom probe begin base=0x%lx (runtime=%s)", (unsigned long)base,
-         (rt && rt->ready) ? "on" : "fallback");
+    LOGI("geom probe begin base=0x%lx (runtime=on)", (unsigned long)base);
     for (auto &t : targets) {
-        bool runtime = (t.runtime_va != 0);
-        uint32_t rva = runtime ? t.runtime_va : t.static_rva;
-        uintptr_t addr = base + rva;
-        uint32_t orig[4] = {0, 0, 0, 0};
-        memcpy(orig, (const void *)addr, 16);
-        bool ok;
-        if (runtime) {
-            ok = valid_dart_entry_shape(orig);
-            if (!ok) {
-                LOGW("REFUSE geom[%s] runtime va=0x%x bad prologue/PC-rel got=%08x %08x %08x %08x",
-                     t.name, rva, orig[0], orig[1], orig[2], orig[3]);
-            }
-        } else {
-            ok = memcmp(orig, t.expect, 16) == 0;
-            if (!ok) {
-                LOGW("REFUSE geom[%s] rva=0x%x entry mismatch got=%08x %08x %08x %08x",
-                     t.name, rva, orig[0], orig[1], orig[2], orig[3]);
-            }
+        if (!t.va) {
+            LOGW("geom[%s]: runtime symbol unresolved, skip (fail-closed)", t.name);
+            continue;
         }
-        if (!ok) continue;
+        uintptr_t addr = base + t.va;
+        uint32_t orig[4] = {0, 0, 0, 0};
+        if (!hh_safe_read(addr, orig, sizeof(orig))) {
+            LOGW("REFUSE geom[%s] runtime va=0x%x target unmapped", t.name, t.va);
+            continue;
+        }
+        if (!valid_dart_entry_shape(orig)) {
+            LOGW("REFUSE geom[%s] runtime va=0x%x bad prologue/PC-rel got=%08x %08x %08x %08x",
+                 t.name, t.va, orig[0], orig[1], orig[2], orig[3]);
+            continue;
+        }
         void *tramp = make_call_trampoline(addr, orig);
         if (!tramp) {
             LOGW("geom[%s] trampoline failed", t.name);
             continue;
         }
         *t.orig_slot = tramp;
-        int rc = patch_entry(addr, t.shim, runtime ? nullptr : t.expect);
-        LOGI("geom hook[%s] rva=0x%x src=%s addr=0x%lx tramp=%p rc=%d",
-             t.name, rva, runtime ? "runtime" : "static", (unsigned long)addr, tramp, rc);
+        int rc = patch_entry(addr, t.shim);
+        LOGI("geom hook[%s] va=0x%x src=runtime addr=0x%lx tramp=%p rc=%d",
+             t.name, t.va, (unsigned long)addr, tramp, rc);
     }
     LOGI("geom probe end");
 }

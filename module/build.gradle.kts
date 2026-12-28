@@ -20,7 +20,7 @@ plugins {
 //   已发布正式版 2.9.10 (20910) < beta (29903) < 正式版 3.0.2 (30002)
 // 于是测试版能覆盖安装到正式版上，正式版发布后也能把测试版顶掉。
 // ===========================================================================
-val defaultVersionName = "3.5.0"
+val defaultVersionName = "3.5.1"
 
 fun fromEnvOrProperty(name: String): String? =
     providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
@@ -67,7 +67,9 @@ val derivedVersionCode: Int = run {
 //   页面吸附 500ms；顶栏模糊降采样；设置页改 LazyColumn；概览页状态刷新修复）。
 // 3.5.0 = 30500（澎湃 OS4 原生快捷菜单同触摸滑选 + .gnu_debugdata 运行时符号解析 +
 //   失败熔断；移除自绘菜单；修复界面空转卡顿）。
-val minVersionCode = 30500
+// 3.5.1 = 30501（修复 OS4/Android 17 桌面 SIGSEGV：静态符号表改默认关闭 + 可读映射校验，
+//   移除三处静态 RVA 回退；SystemUI 滑选日志读取断线重连；诊断扫描默认关闭）。
+val minVersionCode = 30501
 
 val versionCodeValue = fromEnvOrProperty("VERSION_CODE")?.toIntOrNull()
     ?: maxOf(derivedVersionCode, minVersionCode)

@@ -89,8 +89,13 @@ final class Theme {
     }
 
     static Colors colors(Context c) {
+        return colors(c, isNight(c));
+    }
+
+    /** 主题模式指定的深浅色：浅色 / 深色模式可覆盖系统 uiMode，其余跟随系统。 */
+    static Colors colors(Context c, boolean forceNight) {
         Colors p = new Colors();
-        p.night = isNight(c);
+        p.night = forceNight;
         if (p.night) {
             // darkColorScheme()
             p.bg = 0xFF000000;

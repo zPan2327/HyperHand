@@ -1,5 +1,6 @@
 package io.github.zpan2327.hyperhand
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
@@ -7,15 +8,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import io.github.zpan2327.hyperhand.glass.HhIcons
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -42,6 +48,10 @@ fun HyperScaffold(
     modifier: Modifier = Modifier,
     actionIcon: Int = -1,
     onAction: (() -> Unit)? = null,
+    actionModifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+    customActions: (@Composable RowScope.() -> Unit)? = null,
+    overlayAction: (@Composable () -> Unit)? = null,
     plain: Boolean = false,
     titleAlwaysVisible: Boolean = false,
     backdrop: Backdrop? = null,
@@ -56,10 +66,12 @@ fun HyperScaffold(
     val titleAlpha = if (titleAlwaysVisible) 1f else ((t - 0.35f) / 0.65f).coerceIn(0f, 1f)
 
     val actions: @Composable RowScope.() -> Unit = {
-        if (actionIcon >= 0 && onAction != null) {
+        if (customActions != null) {
+            customActions()
+        } else if (actionIcon >= 0 && onAction != null) {
             GlassIconButton(
                 onClick = onAction,
-                modifier = Modifier.padding(end = 4.dp),
+                modifier = actionModifier.padding(end = 4.dp),
             ) {
                 HyperIcon(
                     kind = actionIcon,
@@ -69,15 +81,37 @@ fun HyperScaffold(
             }
         }
     }
+    val navigationIcon: @Composable () -> Unit = {
+        if (onBack != null) {
+            GlassIconButton(
+                onClick = onBack,
+                modifier = Modifier.padding(start = 4.dp),
+            ) {
+                Icon(
+                    imageVector = HhIcons.Back,
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
 
+    Box(modifier.fillMaxSize()) {
     CompositionLocalProvider(LocalHyperBackdrop provides barBackdrop) {
         Scaffold(
-            modifier = modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize(),
             containerColor = containerColor ?: Color.Transparent,
             topBar = {
+                // miuix Scaffold 的 MainContent 是最后放置的子节点、且占满整屏（内容靠
+                // contentPadding 让位），默认 hit-test 会先命中页面 LazyColumn，顶栏里的
+                // 按钮收不到点击。把顶栏抬到 zIndex(1f) 后，顶栏绘制与点击都在内容之上；
+                // 同时页面内容节点从顶栏下方开始（见各页面 LazyColumn 的 padding），
+                // 双重保证顶栏按钮可点。
+                val barModifier = Modifier.zIndex(1f)
                 if (plain) {
                     GlassTopAppBar(
                         title = title,
+                        modifier = barModifier,
                         largeTitle = "",
                         expandable = false,
                         progressiveBlur = barBackdrop != null,
@@ -85,11 +119,13 @@ fun HyperScaffold(
                         scrollBehavior = scrollBehavior,
                         titleAlpha = { titleAlpha },
                         backgroundAlpha = { solid },
+                        navigationIcon = navigationIcon,
                         actions = actions,
                     )
                 } else {
                     GlassTopAppBar(
                         title = title,
+                        modifier = barModifier,
                         largeTitle = title,
                         subtitle = subtitle,
                         progressiveBlur = barBackdrop != null,
@@ -97,12 +133,27 @@ fun HyperScaffold(
                         scrollBehavior = scrollBehavior,
                         titleAlpha = { 1f },
                         backgroundAlpha = { 1f },
+                        navigationIcon = navigationIcon,
                         actions = actions,
                     )
                 }
             },
             content = content,
         )
+    }
+        if (overlayAction != null) {
+            // 顶栏操作按钮浮在页面之上：miuix Scaffold 的 MainContent 最后放置，整屏
+            // LazyColumn 会先收到点击；按钮放到最外层 Box 末尾可获得最高命中优先级，
+            // 同时页面内容仍可滚到玻璃顶栏下方（顶栏模糊效果与设置页一致）。
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 2.dp, end = 14.dp),
+            ) {
+                overlayAction()
+            }
+        }
     }
 }
 

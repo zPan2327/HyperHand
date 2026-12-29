@@ -4,16 +4,22 @@ import io.github.zpan2327.hyperhand.glass.HhIcons
 
 import io.github.zpan2327.hyperhand.glass.R
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import io.github.zpan2327.hyperhand.smartkey.data.ActionType
 import io.github.zpan2327.hyperhand.smartkey.data.AppCatalog
 import io.github.zpan2327.hyperhand.smartkey.data.Condition
@@ -23,14 +29,17 @@ import io.github.zpan2327.hyperhand.smartkey.data.KeyType
 import io.github.zpan2327.hyperhand.smartkey.data.Logic
 import io.github.zpan2327.hyperhand.smartkey.data.PressType
 import io.github.zpan2327.hyperhand.smartkey.data.Rule
+import io.github.zpan2327.hyperhand.theme.LocalSkBackdrop
+import io.github.zpan2327.hyperhand.theme.hyperSkBackground
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // ---- 展示用标签 ----
@@ -233,12 +242,11 @@ fun Rule.mappingsDesc(c: Context): String =
     }
 
 /**
- * 智能按键映射页面统一骨架。
+ * 智能按键映射页面统一骨架（OS4 Glass 版本）。
  *
- * 严格按 Miuix 规范：
- * - Scaffold 使用 surface 容器，TopAppBar 与内容通过 [ScrollBehavior] 联动；
- * - Home 用可折叠大标题栏，二级页面用固定 SmallTopAppBar；
- * - 返回按钮使用 Miuix IconButton + Miuix 图标，不手写文本箭头。
+ * - 顶栏使用 miuix-glass 的 [GlassTopAppBar]（渐进模糊 + 玻璃按钮），返回按钮为 [GlassIconButton]；
+ * - 内容背板由 [SmartKeyScaffoldContent] 通过 `LocalSkBackdrop` 提供给顶栏与 GlassDialog 采样；
+ * - 颜色模式 / 纯色或流光溢彩背景由主题层（`HyperGlassTheme`）统一决定。
  */
 @Composable
 fun SmartKeyScaffold(
@@ -253,10 +261,14 @@ fun SmartKeyScaffold(
     val topAppBarState = rememberTopAppBarState()
     val scrollBehavior = MiuixScrollBehavior(topAppBarState)
     val haptics = rememberSkHaptics()
+    val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
 
     val navigation: @Composable () -> Unit = {
         if (onBack != null) {
-            IconButton(onClick = { haptics.click(); onBack() }) {
+            GlassIconButton(
+                onClick = { haptics.click(); onBack() },
+                modifier = Modifier.padding(start = 4.dp),
+            ) {
                 Icon(
                     imageVector = HhIcons.Back,
                     contentDescription = stringResource(R.string.sk_back),
@@ -266,29 +278,28 @@ fun SmartKeyScaffold(
         }
     }
 
-    Scaffold(
-        topBar = {
-            if (largeTitle != null) {
-                TopAppBar(
+    CompositionLocalProvider(LocalSkBackdrop provides backdrop) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            topBar = {
+                GlassTopAppBar(
                     title = title,
-                    largeTitle = largeTitle,
+                    modifier = Modifier.zIndex(1f),
+                    largeTitle = largeTitle ?: title,
+                    expandable = largeTitle != null,
                     subtitle = subtitle ?: "",
+                    progressiveBlur = true,
+                    backdrop = backdrop,
+                    scrollBehavior = scrollBehavior,
                     navigationIcon = navigation,
                     actions = actions,
-                    scrollBehavior = scrollBehavior,
                 )
-            } else {
-                SmallTopAppBar(
-                    title = title,
-                    navigationIcon = navigation,
-                    actions = actions,
-                    scrollBehavior = scrollBehavior,
-                )
-            }
-        },
-        bottomBar = bottomBar,
-    ) { padding ->
-        content(padding, scrollBehavior)
+            },
+            bottomBar = bottomBar,
+        ) { padding ->
+            content(padding, scrollBehavior)
+        }
     }
 }
 

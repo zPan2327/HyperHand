@@ -37,7 +37,6 @@ import io.github.zpan2327.hyperhand.smartkey.data.KeyMapping
 import io.github.zpan2327.hyperhand.smartkey.data.KeyType
 import io.github.zpan2327.hyperhand.smartkey.data.PressType
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.DropdownDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
@@ -46,10 +45,11 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.popup.OverlayDropdownPopup
+import io.github.zpan2327.hyperhand.theme.LocalSkBackdrop
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /**
  * 规则编辑页的版式底座。
@@ -438,16 +438,16 @@ fun SkOptionDialog(
     deleteLabel: String = stringResource(R.string.sk_051),
     onDelete: (() -> Unit)? = null,
 ) {
-    OverlayDialog(
+    GlassDialog(
         show = show,
+        backdrop = LocalSkBackdrop.current,
         title = title,
         summary = summary,
         onDismissRequest = onDismiss,
     ) {
         Column(Modifier.fillMaxWidth()) {
-            Card(
+            GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                pressFeedbackType = PressFeedbackType.None,
             ) {
                 Column(
                     Modifier
@@ -486,8 +486,9 @@ fun SkTriggerDialog(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    OverlayDialog(
+    GlassDialog(
         show = show,
+        backdrop = LocalSkBackdrop.current,
         title = stringResource(R.string.sk_053),
         summary = stringResource(R.string.sk_054, mapping.key.label, mapping.press.label),
         onDismissRequest = onDismiss,
@@ -501,9 +502,8 @@ fun SkTriggerDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 SkDialogGroupLabel(stringResource(R.string.sk_055))
-                Card(
+                GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    pressFeedbackType = PressFeedbackType.None,
                 ) {
                     KeyType.values().forEachIndexed { index, key ->
                         if (index > 0) SkRowDivider(startIndent = 16)
@@ -514,9 +514,8 @@ fun SkTriggerDialog(
                 }
                 Spacer(Modifier.height(12.dp))
                 SkDialogGroupLabel(stringResource(R.string.sk_056))
-                Card(
+                GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    pressFeedbackType = PressFeedbackType.None,
                 ) {
                     PressType.values().forEachIndexed { index, press ->
                         if (index > 0) SkRowDivider(startIndent = 16)
@@ -545,8 +544,9 @@ fun SkConditionDialog(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    OverlayDialog(
+    GlassDialog(
         show = show,
+        backdrop = LocalSkBackdrop.current,
         title = condition.type.label,
         // 副标题给应用**名称**（不是包名）。
         summary = condition.detail(androidx.compose.ui.platform.LocalContext.current)
@@ -581,8 +581,9 @@ fun SkNewTriggerDialog(
     var key by remember(show) { mutableStateOf(KeyType.VOLUME_UP) }
     var press by remember(show) { mutableStateOf(PressType.SHORT) }
 
-    OverlayDialog(
+    GlassDialog(
         show = show,
+        backdrop = LocalSkBackdrop.current,
         title = stringResource(R.string.sk_059),
         summary = stringResource(R.string.sk_060, key.label, press.label),
         onDismissRequest = onDismiss,
@@ -595,9 +596,8 @@ fun SkNewTriggerDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 SkDialogGroupLabel(stringResource(R.string.sk_055))
-                Card(
+                GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    pressFeedbackType = PressFeedbackType.None,
                 ) {
                     KeyType.values().forEachIndexed { index, item ->
                         if (index > 0) SkRowDivider(startIndent = 16)
@@ -606,9 +606,8 @@ fun SkNewTriggerDialog(
                 }
                 Spacer(Modifier.height(12.dp))
                 SkDialogGroupLabel(stringResource(R.string.sk_056))
-                Card(
+                GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    pressFeedbackType = PressFeedbackType.None,
                 ) {
                     PressType.values().forEachIndexed { index, item ->
                         if (index > 0) SkRowDivider(startIndent = 16)
@@ -643,16 +642,16 @@ fun SkNewActionDialog(
 ) {
     var action by remember(show) { mutableStateOf(ActionType.NEXT) }
 
-    OverlayDialog(
+    GlassDialog(
         show = show,
+        backdrop = LocalSkBackdrop.current,
         title = stringResource(R.string.sk_063),
         summary = stringResource(R.string.sk_064, baseKey.label, basePress.label),
         onDismissRequest = onDismiss,
     ) {
         Column(Modifier.fillMaxWidth()) {
-            Card(
+            GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                pressFeedbackType = PressFeedbackType.None,
             ) {
                 Column(
                     Modifier
@@ -686,8 +685,9 @@ fun SkDiscardChangesDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    OverlayDialog(
+    GlassDialog(
         show = show,
+        backdrop = LocalSkBackdrop.current,
         title = stringResource(R.string.sk_065),
         summary = stringResource(R.string.sk_066),
         onDismissRequest = onDismiss,

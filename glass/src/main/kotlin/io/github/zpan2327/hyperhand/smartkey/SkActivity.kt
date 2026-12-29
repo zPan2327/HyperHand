@@ -1,7 +1,6 @@
 package io.github.zpan2327.hyperhand.smartkey
 
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -9,13 +8,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import io.github.zpan2327.hyperhand.smartkey.data.AppCatalog
 import io.github.zpan2327.hyperhand.smartkey.data.RuleRepository
 import io.github.zpan2327.hyperhand.smartkey.ui.ProvideSkHaptics
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.darkColorScheme
-import top.yukonga.miuix.kmp.theme.lightColorScheme
+import io.github.zpan2327.hyperhand.theme.HyperGlassTheme
+import io.github.zpan2327.hyperhand.theme.ThemePrefs
 
 /**
  * 智能按键映射各页面的公共基类。
@@ -55,11 +52,8 @@ abstract class SkActivity : ComponentActivity() {
         AppCatalog.prewarm(this)
         onCreateState(savedInstanceState)
         setContent {
-            val dark = remember {
-                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                    Configuration.UI_MODE_NIGHT_YES
-            }
-            MiuixTheme(colors = if (dark) darkColorScheme() else lightColorScheme()) {
+            // 与主界面读取同一份 ThemePrefs：颜色模式（浅色/深色/跟随系统/流光溢彩）保持一致。
+            HyperGlassTheme {
                 // 触感宿主每个窗口挂一次（Activity 之间不同时复用同一个 View）。
                 ProvideSkHaptics { Content() }
             }
@@ -95,8 +89,7 @@ abstract class SkActivity : ComponentActivity() {
 
     private fun applySystemBarIcons() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
+        val dark = ThemePrefs.isNight(this)
         val flag = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         window.decorView.systemUiVisibility =
             if (dark) window.decorView.systemUiVisibility and flag.inv()

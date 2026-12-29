@@ -1,12 +1,16 @@
 package io.github.zpan2327.hyperhand
 
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -26,6 +30,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zpan2327.hyperhand.theme.ThemePrefs
+import io.github.zpan2327.hyperhand.theme.drawHyperAurora
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -85,8 +91,8 @@ class HyperColors(
  * 直接从 [Theme.colors] 换算，`Theme.Colors` 与 `Theme` 都是包内可见，
  * Kotlin 同包可直接读，不需要把 Java 侧的类改成 public。
  */
-fun hyperColors(context: Context): HyperColors {
-    val p = Theme.colors(context)
+fun hyperColors(context: Context, night: Boolean = Theme.isNight(context)): HyperColors {
+    val p = Theme.colors(context, night)
     return HyperColors(
         night = p.night,
         bg = Color(p.bg),
@@ -127,43 +133,42 @@ val LocalHyperColors = staticCompositionLocalOf<HyperColors> {
 /** 当前页面的 LayerBackdrop：给 GlassTopAppBar / GlassDialog / GlassDropdown 等 OS4 Glass 组件采样。 */
 val LocalHyperBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
+/** 当前主题状态：颜色模式（[ThemePrefs.COLOR_*]）与导航样式（[ThemePrefs.NAV_*]）。 */
+data class HyperThemeState(
+    val colorMode: Int = ThemePrefs.COLOR_SYSTEM,
+    val navStyle: Int = ThemePrefs.NAV_DEFAULT,
+)
+
+/** 主题切换回调：写入 [ThemePrefs] 并立即驱动整个界面重组。 */
+data class HyperThemeCallbacks(
+    val setColorMode: (Int) -> Unit,
+    val setNavStyle: (Int) -> Unit,
+)
+
+val LocalHyperThemeState = staticCompositionLocalOf { HyperThemeState() }
+
+val LocalHyperThemeCallbacks = staticCompositionLocalOf<HyperThemeCallbacks> {
+    error("HyperThemeCallbacks 未提供：界面需要包在 HyperTheme { } 里")
+}
+
 /** 取当前主题色，写法同 MiuixTheme.colorScheme。 */
 val hyperColors: HyperColors
     @Composable @ReadOnlyComposable
     get() = LocalHyperColors.current
 
 /**
- * OS4 风格的环境背景：柔和的纵向渐变 + 几团低饱和径向色晕。
- * 平铺纯色无法体现玻璃材质的折射/模糊层次，这里给页面和 Glass 组件提供一点可采样的底色变化。
+ * 页面环境背景：
+ * - 「流光溢彩」模式铺彩色纵向渐变 + 几团低饱和径向色晕（3.5.2 的彩色玻璃背景）；
+ * - 浅色 / 深色 / 跟随系统模式统一使用 [HyperColors.bg] 纯色。
  */
 @Composable
 fun Modifier.hyperGlassBackground(): Modifier {
-    val night = hyperColors.night
-    val top = if (night) Color(0xFF0E1014) else Color(0xFFF7F8FC)
-    val mid = if (night) Color(0xFF141923) else Color(0xFFEEF2F9)
-    val bottom = if (night) Color(0xFF0B0D12) else Color(0xFFE7EDF7)
-    val glowA = if (night) Color(0xFF27408B) else Color(0xFF9FC5FF)
-    val glowB = if (night) Color(0xFF0F6B63) else Color(0xFFBFE9FF)
-    val glowC = if (night) Color(0xFF3B2F7A) else Color(0xFFD9CCFF)
-    return drawBehind {
-        drawRect(Brush.verticalGradient(listOf(top, mid, bottom)))
-        val w = size.width
-        val h = size.height
-        fun glow(center: Offset, radius: Float, color: Color, alpha: Float) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(color.copy(alpha = alpha), Color.Transparent),
-                    center = center,
-                    radius = radius,
-                ),
-                radius = radius,
-                center = center,
-            )
-        }
-        glow(Offset(w * 0.86f, h * 0.10f), w * 0.95f, glowA, if (night) 0.30f else 0.42f)
-        glow(Offset(w * 0.08f, h * 0.72f), w * 1.05f, glowC, if (night) 0.22f else 0.40f)
-        glow(Offset(w * 0.92f, h * 0.92f), w * 0.90f, glowB, if (night) 0.20f else 0.32f)
+    val colors = hyperColors
+    if (LocalHyperThemeState.current.colorMode != ThemePrefs.COLOR_AURORA) {
+        return background(colors.bg)
     }
+    val night = colors.night
+    return drawBehind { drawHyperAurora(night) }
 }
 
 /**
@@ -331,10 +336,10 @@ fun hyperValueMaxWidth(): Dp {
 /**
  * 主题入口。
  *
- * - 提供 [HyperColors]（值来自 [Theme.colors]，浅/深色跟随系统）；
- * - 再套一层 [MiuixTheme]：后续设置页要用 miuix 的 `OverlayDropdownPopup` /
- *   `NumberPicker` / `OverlayDialog`，它们需要 MiuixTheme 提供 colorScheme 与 textStyles。
- *   这两套主题互不干扰：自绘组件只读 HyperColors，miuix 组件只读 MiuixTheme。
+ * - 提供 [HyperColors]、[HyperThemeState]（颜色模式 / 导航样式）与 [HyperThemeCallbacks]；
+ * - 浅色 / 深色模式覆盖系统 uiMode，跟随系统与流光溢彩跟随系统；
+ * - 再套一层 [MiuixTheme]：miuix 的 Glass 组件与弹窗需要它提供 colorScheme 与 textStyles，
+ *   这里按同一个 night 驱动 ThemeController，保证两套主题始终同步。
  */
 @Composable
 fun HyperTheme(
@@ -343,15 +348,39 @@ fun HyperTheme(
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val colors = remember(configuration.uiMode) { hyperColors(context) }
+    var colorMode by remember { mutableIntStateOf(ThemePrefs.colorMode(context)) }
+    var navStyle by remember { mutableIntStateOf(ThemePrefs.navStyle(context)) }
+    val night = remember(configuration.uiMode, colorMode) {
+        ThemePrefs.isNight(context, colorMode)
+    }
+    val colors = remember(night) { hyperColors(context, night) }
+    val callbacks = remember(context) {
+        HyperThemeCallbacks(
+            setColorMode = { mode ->
+                ThemePrefs.setColorMode(context, mode)
+                colorMode = mode
+            },
+            setNavStyle = { style ->
+                ThemePrefs.setNavStyle(context, style)
+                navStyle = style
+            },
+        )
+    }
 
     val body: @Composable () -> Unit = {
-        CompositionLocalProvider(LocalHyperColors provides colors, content = content)
+        CompositionLocalProvider(
+            LocalHyperColors provides colors,
+            LocalHyperThemeState provides HyperThemeState(colorMode, navStyle),
+            LocalHyperThemeCallbacks provides callbacks,
+            content = content,
+        )
     }
 
     if (withMiuix) {
         // 0.9.5 起用 ThemeController 驱动 MiuixTheme，Glass 组件的深浅色/材质才能同步。
-        val controller = remember { ThemeController(ColorSchemeMode.System) }
+        val controller = remember(night) {
+            ThemeController(if (night) ColorSchemeMode.Dark else ColorSchemeMode.Light)
+        }
         MiuixTheme(
             controller = controller,
             content = body,

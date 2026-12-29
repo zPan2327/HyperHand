@@ -22,8 +22,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
     lint {
@@ -52,7 +52,17 @@ dependencies {
     api("top.yukonga.miuix.kmp:miuix-glass-android:$miuixVersion")
     api("top.yukonga.miuix.kmp:miuix-material-android:$miuixVersion")
     api("top.yukonga.miuix.kmp:miuix-squircle-android:$miuixVersion")
+    // miuix 官方页面导航 / 转场（NavDisplay + NavTransitions.MiuixDefault，带圆角裁切/预测性返回）。
+    api("top.yukonga.miuix.kmp:miuix-nav-android:$miuixVersion")
     // rc07 的符号图标（MiuixIcons.Symbol.*），与 OS4 Glass 组件一致。
     // 旧 miuix-icons-android 只发到 rc02，其 MiuixIcons.Regular 已在 rc07 删除，不能混用。
     implementation("top.yukonga.miuix.kmp:miuix-icons-symbol-android:$miuixVersion")
+}
+
+
+kotlin {
+    jvmToolchain(21)
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+    }
 }

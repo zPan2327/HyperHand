@@ -37,7 +37,7 @@ import io.github.zpan2327.hyperhand.smartkey.data.AppEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -47,7 +47,6 @@ import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.preference.CheckboxLocation
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /**
  * 应用选择器：Miuix SearchBar + CheckboxPreference，支持包名精确识别与多选。
@@ -242,9 +241,8 @@ private fun AppRow(
     recommended: Boolean,
     onToggle: (String) -> Unit,
 ) {
-    Card(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        pressFeedbackType = PressFeedbackType.None,
     ) {
         CheckboxPreference(
             title = app.label,

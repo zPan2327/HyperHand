@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,21 +63,61 @@ fun OverviewPage(
     statusInsetPx: Int,
     bottomInsetPx: Int,
     onOpenSettings: () -> Unit,
-    onRestart: (() -> Unit)? = null,
+    onRestartScopes: ((Set<String>) -> Unit)? = null,
 ) {
     val scroll = rememberLazyListState()
     val behavior = MiuixScrollBehavior(rememberTopAppBarState())
-    val density = LocalDensity.current
     // 顶栏的模糊背板：先铺底色再录内容（同 SonyPods BarBlurHost），静止时玻璃与背景同色无痕。
     val barBg = hyperColors.bg
     val barBackdrop = rememberLayerBackdrop(backgroundColor = barBg)
 
     HyperScaffold(
         title = stringResource(R.string.main_001),
-        actionIcon = if (onRestart != null) Icons.RESTART else -1,
-        onAction = onRestart,
         backdrop = barBackdrop,
         scrollBehavior = behavior,
+        customActions = if (onRestartScopes != null) {
+            {
+                // KernelSU 同款：顶栏 actions 里的圆角玻璃按钮 + miuix 玻璃菜单。
+                // 按钮放进 GlassTopAppBar 的 actions 才能继承顶栏 GlassHeaderContext，
+                // 静止时也有完整圆形玻璃底；菜单项用标准 GlassPopupItem，排版与尺寸由 miuix 默认值决定。
+                HyperGlassMenuButton(
+                    icon = Icons.RESTART,
+                    contentDescription = stringResource(R.string.restart_all),
+                    modifier = Modifier.padding(end = 4.dp),
+                ) { dismiss ->
+                    HyperGlassMenuItem(
+                        text = stringResource(R.string.restart_scope_home),
+                        onClick = {
+                            dismiss()
+                            onRestartScopes(setOf("com.miui.home"))
+                        },
+                    )
+                    HyperGlassMenuItem(
+                        text = stringResource(R.string.main_006),
+                        onClick = {
+                            dismiss()
+                            onRestartScopes(setOf("com.android.systemui"))
+                        },
+                    )
+                    HyperGlassMenuItem(
+                        text = stringResource(R.string.main_005),
+                        onClick = {
+                            dismiss()
+                            onRestartScopes(setOf("system"))
+                        },
+                    )
+                    HyperGlassMenuItem(
+                        text = stringResource(R.string.restart_all),
+                        onClick = {
+                            dismiss()
+                            onRestartScopes(setOf("system", "com.android.systemui", "com.miui.home"))
+                        },
+                    )
+                }
+            }
+        } else {
+            null
+        },
     ) { inner ->
         LazyColumn(
             state = scroll,
@@ -101,7 +140,6 @@ fun OverviewPage(
             item { StatusGrid(state = state, onOpenSettings = onOpenSettings) }
 
             item { InfoCard(state = state) }
-
         }
     }
 }

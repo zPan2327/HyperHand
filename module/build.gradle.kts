@@ -20,7 +20,7 @@ plugins {
 //   已发布正式版 2.9.10 (20910) < beta (29903) < 正式版 3.0.2 (30002)
 // 于是测试版能覆盖安装到正式版上，正式版发布后也能把测试版顶掉。
 // ===========================================================================
-val defaultVersionName = "3.5.2"
+val defaultVersionName = "3.5.3"
 
 fun fromEnvOrProperty(name: String): String? =
     providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
@@ -71,7 +71,10 @@ val derivedVersionCode: Int = run {
 //   移除三处静态 RVA 回退；SystemUI 滑选日志读取断线重连；诊断扫描默认关闭）。
 // 3.5.2 = 30502（native 探测 SIGSEGV/SIGBUS 故障边界、hook 健康检查/重装、无符号表形状回退解析；
 //   miuix 0.9.5-rc07 + OS4 Glass Component 界面改版）。
-val minVersionCode = 30502
+// 3.5.3 = 30503（概览右上角改为 miuix 玻璃下拉菜单重启；新增「主题」二级页：
+//   颜色模式下拉 + 导航样式下拉，恢复 3.5.1 液态底栏；按键映射/引用页同步 Glass 组件与主题；
+//   修复对话框收起动画被立即卸载的问题）。
+val minVersionCode = 30503
 
 val versionCodeValue = fromEnvOrProperty("VERSION_CODE")?.toIntOrNull()
     ?: maxOf(derivedVersionCode, minVersionCode)
@@ -218,8 +221,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
     packaging {
@@ -263,4 +266,12 @@ val assembleHyperHand = tasks.register<Copy>("assembleHyperHand") {
     }
     into(layout.projectDirectory.dir("out"))
     rename { "HyperHand.apk" }
+}
+
+
+kotlin {
+    jvmToolchain(21)
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+    }
 }

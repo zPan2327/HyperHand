@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -103,7 +104,8 @@ fun SettingsScreen(
     statusInsetPx: Int,
     bottomInsetPx: Int,
     onOpenKeyMapping: () -> Unit,
-    onRequestRestart: () -> Unit,
+    onOpenTheme: () -> Unit,
+    onRestartScopes: (Set<String>) -> Unit,
 ) {
     val scroll = rememberLazyListState()
     val density = LocalDensity.current
@@ -126,8 +128,10 @@ fun SettingsScreen(
     var smartKeySummary by remember { mutableStateOf(smartKeySummaryText(context)) }
     var status by remember { mutableStateOf("") }
     var restarting by remember { mutableStateOf(false) }
-    // 恢复默认参数是破坏性操作，先弹确认框（WindowDialog）再执行。
+    // 恢复默认参数是破坏性操作，先弹确认框（GlassDialog）再执行。
     var confirmReset by remember { mutableStateOf(false) }
+    // 「重启作用域」确认框：放在页面 Scaffold 内，GlassDialog 需要 Scaffold 的弹层宿主才能显示。
+    var confirmRestart by remember { mutableStateOf(false) }
 
 
     HyperScaffold(
@@ -472,6 +476,11 @@ fun SettingsScreen(
                         }
                     },
                 )
+                HyperNavRow(
+                    title = stringResource(R.string.row_theme),
+                    summary = stringResource(R.string.row_theme_summary),
+                    onClick = onOpenTheme,
+                )
             }
             }
 
@@ -492,7 +501,7 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .height(48.dp),
                 enabled = !restarting,
-                onClick = onRequestRestart,
+                onClick = { confirmRestart = true },
             )
             }
         }
@@ -500,68 +509,79 @@ fun SettingsScreen(
 
 
         // 恢复默认参数的确认框（破坏性操作，先问再做）。
-        if (confirmReset) {
-            val dialogBackdrop = LocalHyperBackdrop.current
-            val onOk: () -> Unit = {
-                confirmReset = false
-                vm.resetDefaults()
-                vm.commit()
-                status = context.getString(R.string.set_099)
-            }
-            if (dialogBackdrop != null) {
-                GlassDialog(
-                    show = true,
-                    onDismissRequest = { confirmReset = false },
-                    backdrop = dialogBackdrop,
-                    title = stringResource(R.string.set_090),
-                    summary = stringResource(R.string.set_103),
+        // 始终保留在组合树里，由 show 驱动显隐：GlassDialog / WindowDialog 的收起动画
+        // 需要组件留在树上播完，之前在 `if (confirmReset)` 里会直接卸载导致动画断掉。
+        val dialogBackdrop = LocalHyperBackdrop.current
+        val onOk: () -> Unit = {
+            confirmReset = false
+            vm.resetDefaults()
+            vm.commit()
+            status = context.getString(R.string.set_099)
+        }
+        if (dialogBackdrop != null) {
+            GlassDialog(
+                show = confirmReset,
+                onDismissRequest = { confirmReset = false },
+                backdrop = dialogBackdrop,
+                title = stringResource(R.string.set_090),
+                summary = stringResource(R.string.set_103),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        GlassDialogButton(
-                            onClick = { confirmReset = false },
-                            modifier = Modifier.weight(1f),
-                        ) { Text(stringResource(android.R.string.cancel)) }
-                        GlassDialogButton(
-                            onClick = onOk,
-                            modifier = Modifier.weight(1f),
-                            role = GlassDialogButtonRole.Primary,
-                        ) { Text(stringResource(android.R.string.ok)) }
-                    }
+                    GlassDialogButton(
+                        onClick = { confirmReset = false },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(android.R.string.cancel)) }
+                    GlassDialogButton(
+                        onClick = onOk,
+                        modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Primary,
+                    ) { Text(stringResource(android.R.string.ok)) }
                 }
-            } else {
-                WindowDialog(
-                    show = true,
-                    title = stringResource(R.string.set_090),
-                    summary = stringResource(R.string.set_103),
-                    onDismissRequest = { confirmReset = false },
-                    onDismissFinished = {},
+            }
+        } else {
+            WindowDialog(
+                show = confirmReset,
+                title = stringResource(R.string.set_090),
+                summary = stringResource(R.string.set_103),
+                onDismissRequest = { confirmReset = false },
+                onDismissFinished = {},
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        TextButton(
-                            text = stringResource(android.R.string.cancel),
-                            modifier = Modifier.weight(1f),
-                            onClick = { confirmReset = false },
-                        )
-                        TextButton(
-                            text = stringResource(android.R.string.ok),
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                            onClick = onOk,
-                        )
-                    }
+                    TextButton(
+                        text = stringResource(android.R.string.cancel),
+                        modifier = Modifier.weight(1f),
+                        onClick = { confirmReset = false },
+                    )
+                    TextButton(
+                        text = stringResource(android.R.string.ok),
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = onOk,
+                    )
                 }
             }
         }
+
+        // 重启作用域确认框：show 驱动显隐，收起动画可以完整播放。
+        RestartConfirmDialog(
+            show = confirmRestart,
+            onDismiss = { confirmRestart = false },
+            onConfirm = { picked ->
+                confirmRestart = false
+                onRestartScopes(picked)
+            },
+            backdrop = dialogBackdrop,
+        )
     }
 }
 
@@ -589,26 +609,26 @@ private fun NumberRow(
         onClick = { if (enabled) open = true },
     )
 
-    if (open) {
-        val values = remember(min, max, step) { buildOptions(min, max, step) }
-        val labels = remember(values, unit, decimals) {
-            values.map { v ->
-                val s = formatValue(v, decimals)
-                if (unit.isEmpty()) s else "$s $unit"
-            }
+    val values = remember(min, max, step) { buildOptions(min, max, step) }
+    val labels = remember(values, unit, decimals) {
+        values.map { v ->
+            val s = formatValue(v, decimals)
+            if (unit.isEmpty()) s else "$s $unit"
         }
-        val startIndex = remember(values, value) { nearestIndex(values, value) }
-        NumberPickerDialog(
-            title = title,
-            labels = labels,
-            initialIndex = startIndex,
-            onDismiss = { open = false },
-            onConfirm = { index ->
-                open = false
-                values.getOrNull(index)?.let(onChange)
-            },
-        )
     }
+    val startIndex = remember(values, value) { nearestIndex(values, value) }
+    // 始终保留在组合树中，由 show 驱动显隐：GlassDialog 的收起动画需要组件留到动画结束。
+    NumberPickerDialog(
+        show = open,
+        title = title,
+        labels = labels,
+        initialIndex = startIndex,
+        onDismiss = { open = false },
+        onConfirm = { index ->
+            open = false
+            values.getOrNull(index)?.let(onChange)
+        },
+    )
 }
 
 // ---------------------------------------------------------------- 弹窗
@@ -616,6 +636,7 @@ private fun NumberRow(
 /** 单列数值滚轮。宿主结构与旧 `MiuixNumberPickerHost` 一致（标题 + 滚轮 + 两个按钮）。 */
 @Composable
 private fun NumberPickerDialog(
+    show: Boolean,
     title: String,
     labels: List<String>,
     initialIndex: Int,
@@ -625,6 +646,10 @@ private fun NumberPickerDialog(
     val last = (labels.size - 1).coerceAtLeast(0)
     var selected by remember {
         mutableIntStateOf(initialIndex.coerceIn(0, last))
+    }
+    // 每次打开时把滚轮重置到当前值（关闭后保留到退出动画结束，避免收起时跳变）。
+    LaunchedEffect(show) {
+        if (show) selected = initialIndex.coerceIn(0, last)
     }
 
     val dialogBackdrop = LocalHyperBackdrop.current
@@ -668,14 +693,14 @@ private fun NumberPickerDialog(
     }
     if (dialogBackdrop != null) {
         GlassDialog(
-            show = true,
+            show = show,
             onDismissRequest = onDismiss,
             backdrop = dialogBackdrop,
             title = title,
         ) { picker() }
     } else {
         WindowDialog(
-            show = true,
+            show = show,
             title = title,
             onDismissRequest = onDismiss,
             onDismissFinished = {},

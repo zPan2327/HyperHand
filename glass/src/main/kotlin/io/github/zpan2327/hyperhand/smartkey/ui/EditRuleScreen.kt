@@ -37,11 +37,10 @@ import io.github.zpan2327.hyperhand.smartkey.data.Logic
 import io.github.zpan2327.hyperhand.smartkey.data.PressType
 import io.github.zpan2327.hyperhand.smartkey.data.ActionType
 import io.github.zpan2327.hyperhand.smartkey.data.Rule
-import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /**
  * 规则编辑页内容：名称 + 触发 / 状态条件 / 执行动作 / 规则设置，滚动由外层 Scaffold 统一处理。
@@ -97,9 +96,8 @@ fun ColumnScope.EditRuleScreenContent(
     SideEffect { onOverlayOpenChange(overlayOpen) }
 
     // ------------------------------------------------------------ 名称
-    Card(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        pressFeedbackType = PressFeedbackType.None,
     ) {
         Row(
             modifier = Modifier
@@ -153,9 +151,8 @@ fun ColumnScope.EditRuleScreenContent(
     // ------------------------------------------------------------ 当以下情况发生
     CardGap()
     SkSectionTitle(stringResource(R.string.sk_087))
-    Card(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        pressFeedbackType = PressFeedbackType.None,
     ) {
         state.mappings.forEachIndexed { index, mapping ->
             if (index > 0) SkRowDivider()
@@ -178,9 +175,8 @@ fun ColumnScope.EditRuleScreenContent(
         selectedIndex = if (state.logic == Logic.AND) 0 else 1,
         onSelect = { state = state.copy(logic = if (it == 0) Logic.AND else Logic.OR) },
     )
-    Card(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        pressFeedbackType = PressFeedbackType.None,
     ) {
         state.conditions.forEachIndexed { index, condition ->
             if (index > 0) SkRowDivider()
@@ -198,9 +194,8 @@ fun ColumnScope.EditRuleScreenContent(
     // ------------------------------------------------------------ 就执行
     CardGap()
     SkSectionTitle(stringResource(R.string.sk_091))
-    Card(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        pressFeedbackType = PressFeedbackType.None,
     ) {
         state.mappings.forEachIndexed { index, mapping ->
             if (index > 0) SkRowDivider()
@@ -218,9 +213,8 @@ fun ColumnScope.EditRuleScreenContent(
     // ------------------------------------------------------------ 规则设置
     CardGap()
     SkSectionTitle(stringResource(R.string.sk_093))
-    Card(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        pressFeedbackType = PressFeedbackType.None,
     ) {
         SkSwitchRow(
             title = stringResource(R.string.sk_094),

@@ -1,7 +1,6 @@
 package io.github.zpan2327.hyperhand.credits
 
 import android.content.Intent
-import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -12,25 +11,23 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.glass.GlassCard
 import io.github.zpan2327.hyperhand.glass.R
 import io.github.zpan2327.hyperhand.smartkey.ui.CardGap
 import io.github.zpan2327.hyperhand.smartkey.ui.ProvideSkHaptics
 import io.github.zpan2327.hyperhand.smartkey.ui.SmartKeyScaffold
 import io.github.zpan2327.hyperhand.smartkey.ui.SmartKeyScaffoldContent
 import io.github.zpan2327.hyperhand.smartkey.ui.rememberSkHaptics
-import top.yukonga.miuix.kmp.basic.Card
+import io.github.zpan2327.hyperhand.theme.HyperGlassTheme
+import io.github.zpan2327.hyperhand.theme.ThemePrefs
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.darkColorScheme
-import top.yukonga.miuix.kmp.theme.lightColorScheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /**
  * 「引用与致谢」二级页面（关于页 → 引用）。
@@ -56,11 +53,7 @@ class CreditsActivity : ComponentActivity() {
         actionBar?.hide()
         applySystemBarIcons()
         setContent {
-            val dark = remember {
-                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                    Configuration.UI_MODE_NIGHT_YES
-            }
-            MiuixTheme(colors = if (dark) darkColorScheme() else lightColorScheme()) {
+            HyperGlassTheme {
                 ProvideSkHaptics { Screen() }
             }
         }
@@ -78,7 +71,7 @@ class CreditsActivity : ComponentActivity() {
             onBack = { finish() },
         ) { padding, behavior ->
             SmartKeyScaffoldContent(padding, behavior) {
-                Card(modifier = Modifier.fillMaxWidth(), pressFeedbackType = PressFeedbackType.None) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = stringResource(R.string.cr_intro),
                         style = MiuixTheme.textStyles.body2,
@@ -89,7 +82,7 @@ class CreditsActivity : ComponentActivity() {
 
                 CardGap()
 
-                Card(modifier = Modifier.fillMaxWidth(), pressFeedbackType = PressFeedbackType.None) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Projects.forEach { p ->
                         ArrowPreference(
                             title = stringResource(p.titleRes),
@@ -117,8 +110,7 @@ class CreditsActivity : ComponentActivity() {
 
     private fun applySystemBarIcons() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
+        val dark = ThemePrefs.isNight(this)
         val flag = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         window.decorView.systemUiVisibility =
             if (dark) window.decorView.systemUiVisibility and flag.inv()

@@ -135,13 +135,17 @@ suspend fun performScopeRestart(
  */
 @Composable
 fun RestartConfirmDialog(
+    show: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (Set<String>) -> Unit,
     backdrop: Backdrop? = null,
 ) {
+    val defaultScopes = setOf("system", "com.android.systemui", "com.miui.home")
     // 默认三项全选（SonyPods 的做法：进入时默认全选）。
-    var selected by remember {
-        mutableStateOf(setOf("system", "com.android.systemui", "com.miui.home"))
+    var selected by remember { mutableStateOf(defaultScopes) }
+    // 每次重新打开都回到全选；关闭后保留状态直到退出动画结束，避免收起时勾选跳变。
+    androidx.compose.runtime.LaunchedEffect(show) {
+        if (show) selected = defaultScopes
     }
     val glass = backdrop != null
     val title = stringResource(R.string.main_041)
@@ -202,7 +206,7 @@ fun RestartConfirmDialog(
 
     if (backdrop != null) {
         GlassDialog(
-            show = true,
+            show = show,
             onDismissRequest = onDismiss,
             backdrop = backdrop,
             title = title,
@@ -210,7 +214,7 @@ fun RestartConfirmDialog(
         ) { body() }
     } else {
         WindowDialog(
-            show = true,
+            show = show,
             title = title,
             summary = summary,
             onDismissRequest = onDismiss,

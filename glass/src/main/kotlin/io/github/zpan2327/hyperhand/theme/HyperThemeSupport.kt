@@ -1,0 +1,159 @@
+package io.github.zpan2327.hyperhand.theme
+
+import android.content.Context
+import android.content.res.Configuration
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.remember
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
+
+/**
+ * 主题偏好持久化：颜色模式 + 导航样式。
+ *
+ * 放在 `:glass` 模块，供 `:module`（主界面）与 `:glass`（引用页 / 按键映射各页）共同读取，
+ * 保证所有页面看到的是同一套主题设置。
+ *
+ * 独立 SharedPreferences（不塞进 Cfg 的 Settings.Global）：这两项只影响本 App 界面，
+ * 不需要跨进程同步给 SystemUI / 桌面模块，也不该被「恢复默认参数」清掉。
+ */
+object ThemePrefs {
+    private const val NAME = "hyperhand_theme"
+    private const val K_COLOR_MODE = "color_mode"
+    private const val K_NAV_STYLE = "nav_style"
+
+    /** 浅色模式：强制浅色 + 纯色背景。 */
+    const val COLOR_LIGHT = 0
+
+    /** 深色模式：强制深色 + 纯色背景。 */
+    const val COLOR_DARK = 1
+
+    /** 跟随系统：深浅色跟随系统 + 纯色背景。 */
+    const val COLOR_SYSTEM = 2
+
+    /** 流光溢彩：深浅色跟随系统 + 彩色渐变玻璃背景（3.5.2 的彩色背景）。 */
+    const val COLOR_AURORA = 3
+
+    /** IOS 导航样式：3.5.1 线上液态玻璃底栏。 */
+    const val NAV_IOS = 0
+
+    /** 默认导航样式：miuix OS4 Glass 底栏。 */
+    const val NAV_DEFAULT = 1
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+
+    fun colorMode(context: Context): Int =
+        prefs(context).getInt(K_COLOR_MODE, COLOR_SYSTEM).coerceIn(COLOR_LIGHT, COLOR_AURORA)
+
+    fun navStyle(context: Context): Int =
+        prefs(context).getInt(K_NAV_STYLE, NAV_DEFAULT).coerceIn(NAV_IOS, NAV_DEFAULT)
+
+    fun setColorMode(context: Context, mode: Int) {
+        prefs(context).edit().putInt(K_COLOR_MODE, mode.coerceIn(COLOR_LIGHT, COLOR_AURORA)).apply()
+    }
+
+    fun setNavStyle(context: Context, style: Int) {
+        prefs(context).edit().putInt(K_NAV_STYLE, style.coerceIn(NAV_IOS, NAV_DEFAULT)).apply()
+    }
+
+    /** 流光溢彩跟随系统深浅色；浅色 / 深色强制覆盖。 */
+    fun isNight(context: Context, mode: Int = colorMode(context)): Boolean = when (mode) {
+        COLOR_LIGHT -> false
+        COLOR_DARK -> true
+        else -> {
+            val uiMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            uiMode == Configuration.UI_MODE_NIGHT_YES
+        }
+    }
+}
+
+/** 当前颜色模式（[ThemePrefs.COLOR_*]），供 glass 模块页面绘制背景与同步组件主题。 */
+val LocalSkColorMode = staticCompositionLocalOf { ThemePrefs.COLOR_SYSTEM }
+
+/** 按键映射 / 引用页的页面内容背板，供 GlassDialog 等玻璃弹层采样。 */
+val LocalSkBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+
+/**
+ * glass 模块独立窗口（按键映射各页、引用页）的统一主题入口。
+ *
+ * 与 `:module` 的 `HyperTheme` 读取同一份 [ThemePrefs]，按颜色模式驱动 MiuixTheme 的
+ * 深浅色，保证从主界面进入这些页面时主题一致。
+ */
+@Composable
+fun HyperGlassTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val mode = remember(configuration.uiMode) { ThemePrefs.colorMode(context) }
+    val night = remember(configuration.uiMode, mode) { ThemePrefs.isNight(context, mode) }
+    val controller = remember(night) {
+        ThemeController(if (night) ColorSchemeMode.Dark else ColorSchemeMode.Light)
+    }
+    CompositionLocalProvider(LocalSkColorMode provides mode) {
+        MiuixTheme(controller = controller, content = content)
+    }
+}
+
+/**
+ * 页面环境背景：
+ * - 颜色模式为「流光溢彩」时铺彩色纵向渐变 + 三团低饱和径向色晕；
+ * - 其余模式统一使用当前主题的 background 纯色。
+ */
+@Composable
+fun Modifier.hyperSkBackground(): Modifier {
+    val mode = LocalSkColorMode.current
+    val bg = MiuixTheme.colorScheme.background
+    if (mode != ThemePrefs.COLOR_AURORA) return background(bg)
+    val night = bg.luminance() < 0.5f
+    return drawBehind { drawHyperAurora(night) }
+}
+
+/** 流光溢彩背景绘制（`HyperTheme.kt` 与 glass 模块共用同一套色值与色晕位置）。 */
+fun DrawScope.drawHyperAurora(night: Boolean) {
+    val top = if (night) Color(0xFF0E1014) else Color(0xFFF7F8FC)
+    val mid = if (night) Color(0xFF141923) else Color(0xFFEEF2F9)
+    val bottom = if (night) Color(0xFF0B0D12) else Color(0xFFE7EDF7)
+    val glowA = if (night) Color(0xFF27408B) else Color(0xFF9FC5FF)
+    val glowB = if (night) Color(0xFF0F6B63) else Color(0xFFBFE9FF)
+    val glowC = if (night) Color(0xFF3B2F7A) else Color(0xFFD9CCFF)
+    drawRect(Brush.verticalGradient(listOf(top, mid, bottom)))
+    val w = size.width
+    val h = size.height
+    fun glow(center: Offset, radius: Float, color: Color, alpha: Float) {
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(color.copy(alpha = alpha), Color.Transparent),
+                center = center,
+                radius = radius,
+            ),
+            radius = radius,
+            center = center,
+        )
+    }
+    glow(Offset(w * 0.86f, h * 0.10f), w * 0.95f, glowA, if (night) 0.30f else 0.42f)
+    glow(Offset(w * 0.08f, h * 0.72f), w * 1.05f, glowC, if (night) 0.22f else 0.40f)
+    glow(Offset(w * 0.92f, h * 0.92f), w * 0.90f, glowB, if (night) 0.20f else 0.32f)
+}
+
+/** 纯色 / 流光溢彩两种背景的整屏包装，供独立窗口页面使用。 */
+@Composable
+fun HyperGlassBackground(content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().hyperSkBackground()) {
+        content()
+    }
+}

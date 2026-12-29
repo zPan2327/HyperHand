@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -53,10 +55,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import io.github.zpan2327.hyperhand.glass.HyperGlassNavBar
+import io.github.zpan2327.hyperhand.glass.HyperIosNavBar
+import io.github.zpan2327.hyperhand.glass.rememberHyperIosNavItems
 import io.github.zpan2327.hyperhand.glass.rememberHyperNavItems
+import io.github.zpan2327.hyperhand.theme.ThemePrefs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.nav.core.NavDisplay
+import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
+import top.yukonga.miuix.kmp.nav.core.NavKey
+import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 
@@ -133,6 +143,7 @@ class HyperHandActivity : ComponentActivity() {
                     overviewVm = overviewVm,
                     settingsVm = settingsVm,
                     startPage = intent?.getIntExtra("page", 0) ?: 0,
+                    startTheme = intent?.getBooleanExtra("theme", false) ?: false,
                     onOpenKeyMapping = {
                         startActivity(
                             android.content.Intent(this, io.github.zpan2327.hyperhand.smartkey.SmartKeyActivity::class.java),
@@ -169,14 +180,21 @@ class HyperHandActivity : ComponentActivity() {
     }
 }
 
+/** 页面路由：主界面（三页 + 底栏）与主题二级页。 */
+private data object RouteMain : NavKey
+
+private data object RouteTheme : NavKey
+
 @Composable
 private fun HyperHandApp(
     overviewVm: OverviewViewModel,
     settingsVm: SettingsViewModel,
     onOpenKeyMapping: () -> Unit,
     startPage: Int = 0,
+    startTheme: Boolean = false,
 ) {
     val colors = hyperColors
+    val themeState = LocalHyperThemeState.current
     val density = LocalDensity.current
     val context = LocalContext.current
     // 与 SonyPods BarBlurHost 一致：录制层先铺底色再录内容。空白处是纯底色而不是透明，
@@ -207,10 +225,12 @@ private fun HyperHandApp(
     val scope = rememberCoroutineScope()
     val overview by overviewVm.state.collectAsState()
     val settings by settingsVm.values.collectAsState()
-    // 底栏的选中态只跟 pagerState.currentPage 走；拖动/弹簧由底栏内部负责。
-    // （上游 LiquidBottomTabs 也是这个契约：只有 selectedIndex，没有连续位置入口。）
-    var confirmRestart by remember { mutableStateOf(false) }
-    var restartStatus by remember { mutableStateOf("") }
+    // 重启作用域快捷操作：概览页下拉菜单 / 设置页重启确认框共用。
+    val restartScopes: (Set<String>) -> Unit = { picked ->
+        scope.launch {
+            performScopeRestart(context, picked) { }
+        }
+    }
     // 顶部只认状态栏（小米 14 上 mandatorySystemGestures.top 是 170px ≠ 状态栏 134px，
     // 取并集会让内容整体下移 12dp）；底部取 systemBars 与 systemGestures 的较大值
     // （Android 15+ 手势导航下 systemBars.bottom 可能返回 0）。
@@ -219,102 +239,135 @@ private fun HyperHandApp(
         maxOf(WindowInsets.systemBars.getBottom(this), WindowInsets.systemGestures.getBottom(this))
     }
 
-    Box(Modifier.fillMaxSize().hyperGlassBackground()) {
-        HyperPager(
-            state = pagerState,
-            // 整块 pager 内容被录进 backdrop，玻璃从这里面取样。
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop),
-        ) { page ->
-            when (page) {
-                0 -> OverviewPage(
-                    // 开关状态直接取设置页的 StateFlow：设置页写入是即时的，
-                    // 不再依赖"广播 → SystemUI 模块写 Settings.Global → ContentObserver"
-                    // 这条链路（模块没跑、广播丢了都会断，概览页就停在旧值）。
-                    state = overview.copy(
-                        enabled = settings.enabled,
-                        slideEnabled = settings.slideEnabled,
-                    ),
-                    statusInsetPx = statusPx,
-                    bottomInsetPx = bottomPx,
-                    onOpenSettings = {
-                        scope.launch { pagerState.animateScrollToPage(1, animationSpec = PageSnapSpec) }
-                    },
-                    onRestart = { confirmRestart = true },
-                )
-
-                1 -> SettingsScreen(
-                    values = settings,
-                    vm = settingsVm,
-                    statusInsetPx = statusPx,
-                    bottomInsetPx = bottomPx,
-                    onOpenKeyMapping = onOpenKeyMapping,
-                    onRequestRestart = { confirmRestart = true },
-                )
-
-                else -> AboutScreen(
-                    statusInsetPx = statusPx,
-                    bottomInsetPx = bottomPx,
-                    active = pagerState.currentPage == 2,
-                    onOpenCredits = {
-                        context.startActivity(
-                            android.content.Intent(context, io.github.zpan2327.hyperhand.credits.CreditsActivity::class.java),
-                        )
-                    },
-                )
-            }
+    // miuix 官方导航栈：主题二级页走 NavDisplay 的默认转场（NavTransitions.MiuixDefault）+
+    // NavDisplayEffects 圆角裁切，和 KernelSU / SonyPods 的设置页入场、退场完全一致。
+    val backStack = remember(startTheme) {
+        mutableStateListOf<NavKey>().apply {
+            add(RouteMain)
+            if (startTheme) add(RouteTheme)
         }
-
-            HyperGlassNavBar(
-                items = rememberHyperNavItems(),
-                // LSPosed 2.2.2 的底栏在**整个拖动过程中纹丝不动**（逐帧采样：指示器
-                // x=322→323、宽度 77→78），只在页面 settle 之后才弹到新位置。
-                //
-                // 之前用 position 让指示器逐帧跟随 pager 的连续位置，实测拖动时
-                // 442→446→451→459→466→470、宽度 84→142（还在做拉伸变形）——
-                // 「手指一动底栏就窜过去」，这正是主观上"傻快/轻浮"的来源。
-                // 选中态只喂 settledPage，指示器归位交给组件内部的 animateToValue
-                // （press → spring(1,1000) → release，SonyPods 原版那条曲线）。
-                // LSP 的规则：**页面滑过 50% 就刷新指示器**，不等松手、也不等页面停稳。
-                // `currentPage` 正是"离视口中心最近的一页"，过半即翻 —— 用它驱动即可。
-                // 拖动不足一半时 currentPage 不变，指示器纹丝不动（与 LSP 逐帧采样一致）；
-                // 过半后指示器 spring(1,1000) 比页面的 spring(320) 先到位，
-                // 所以"页面稳定时指示器已经到位"。
-                selectedIndex = navIndex,
-                onItemClick = { target ->
-                    // 先落选中态、再动页面：跨页跳转时指示器一步到位，不经过中间页。
-                    clickTarget = target
-                    navIndex = target
-                    scope.launch {
-                        pagerState.animateScrollToPage(target, animationSpec = PageSnapSpec)
-                        clickTarget = null
-                    }
-                },
-                backdrop = backdrop,
-                // 显式给出底部让位，避免组件内部在「insets 还没到」时走 36dp 兜底、
-                // 之后又换成 8dp + inset 造成的整条底栏位移。
-                bottomPadding = maxOf(with(density) { bottomPx.toDp() }, 28.dp) + 8.dp,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                accent = colors.primary,
-                isDark = colors.night,
-            )
+    }
+    val popRoute: () -> Unit = {
+        if (backStack.size > 1) backStack.removeLastOrNull()
     }
 
-    if (confirmRestart) {
-        RestartConfirmDialog(
-            onDismiss = { confirmRestart = false },
-            backdrop = backdrop,
-            onConfirm = { picked ->
-                confirmRestart = false
-                scope.launch {
-                    performScopeRestart(context, picked) { msg -> restartStatus = msg }
+    // 外层透明 Scaffold：提供根级 MiuixPopupHost，页面里的 GlassDialog 渲染在悬浮底栏之上，
+    // 不会再出现对话框被底栏盖住的问题（各页面内层 Scaffold 的弹层会汇入这个根宿主）。
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) {
+        HyperGlassMenuHost {
+        NavDisplay(
+            backStack = backStack,
+            onBack = popRoute,
+            effects = NavDisplayEffects(
+                cornerClipRadius = rememberNavSystemCornerRadius(),
+            ),
+        ) {
+            entry<RouteMain> {
+                Box(Modifier.fillMaxSize().hyperGlassBackground()) {
+                    HyperPager(
+                        state = pagerState,
+                        // 整块 pager 内容被录进 backdrop，玻璃从这里面取样。
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(backdrop),
+                    ) { page ->
+                        when (page) {
+                            0 -> OverviewPage(
+                                // 开关状态直接取设置页的 StateFlow：设置页写入是即时的，
+                                // 不再依赖"广播 → SystemUI 模块写 Settings.Global → ContentObserver"
+                                // 这条链路（模块没跑、广播丢了都会断，概览页就停在旧值）。
+                                state = overview.copy(
+                                    enabled = settings.enabled,
+                                    slideEnabled = settings.slideEnabled,
+                                ),
+                                statusInsetPx = statusPx,
+                                bottomInsetPx = bottomPx,
+                                onOpenSettings = {
+                                    scope.launch { pagerState.animateScrollToPage(1, animationSpec = PageSnapSpec) }
+                                },
+                                onRestartScopes = restartScopes,
+                            )
+
+                            1 -> SettingsScreen(
+                                values = settings,
+                                vm = settingsVm,
+                                statusInsetPx = statusPx,
+                                bottomInsetPx = bottomPx,
+                                onOpenKeyMapping = onOpenKeyMapping,
+                                onOpenTheme = { backStack.add(RouteTheme) },
+                                onRestartScopes = restartScopes,
+                            )
+
+                            else -> AboutScreen(
+                                statusInsetPx = statusPx,
+                                bottomInsetPx = bottomPx,
+                                active = pagerState.currentPage == 2,
+                                onOpenCredits = {
+                                    context.startActivity(
+                                        android.content.Intent(context, io.github.zpan2327.hyperhand.credits.CreditsActivity::class.java),
+                                    )
+                                },
+                            )
+                        }
+                    }
+
+                    if (themeState.navStyle == ThemePrefs.NAV_IOS) {
+                        // IOS 导航样式：3.5.1 / SonyPods 同款液态玻璃底栏（真实折射 + 镜面高光）。
+                        HyperIosNavBar(
+                            items = rememberHyperIosNavItems(),
+                            selectedIndex = navIndex,
+                            onItemClick = { target ->
+                                clickTarget = target
+                                navIndex = target
+                                scope.launch {
+                                    pagerState.animateScrollToPage(target, animationSpec = PageSnapSpec)
+                                    clickTarget = null
+                                }
+                            },
+                            backdrop = backdrop,
+                            bottomPadding = maxOf(with(density) { bottomPx.toDp() }, 28.dp) + 8.dp,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth(),
+                            accent = colors.primary,
+                            isDark = colors.night,
+                        )
+                    } else {
+                        // 默认导航样式：miuix OS4 Glass 底栏。
+                        HyperGlassNavBar(
+                            items = rememberHyperNavItems(),
+                            selectedIndex = navIndex,
+                            onItemClick = { target ->
+                                // 先落选中态、再动页面：跨页跳转时指示器一步到位，不经过中间页。
+                                clickTarget = target
+                                navIndex = target
+                                scope.launch {
+                                    pagerState.animateScrollToPage(target, animationSpec = PageSnapSpec)
+                                    clickTarget = null
+                                }
+                            },
+                            backdrop = backdrop,
+                            // 显式给出底部让位，避免组件内部在「insets 还没到」时走 36dp 兜底、
+                            // 之后又换成 8dp + inset 造成的整条底栏位移。
+                            bottomPadding = maxOf(with(density) { bottomPx.toDp() }, 28.dp) + 8.dp,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp),
+                            accent = colors.primary,
+                            isDark = colors.night,
+                        )
+                    }
                 }
-            },
-        )
+            }
+            entry<RouteTheme> {
+                ThemeScreen(onBack = popRoute)
+            }
+        }
+        }
     }
 }
 

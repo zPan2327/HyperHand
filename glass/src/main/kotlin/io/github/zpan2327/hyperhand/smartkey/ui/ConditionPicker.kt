@@ -7,10 +7,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import io.github.zpan2327.hyperhand.smartkey.data.ConditionType
-import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /**
  * 条件类型选择页：按 Miuix 规范分区展示，行组件使用 ArrowPreference。
@@ -49,9 +48,8 @@ fun ColumnScope.ConditionTypePickerContent(
         // 第一组紧接顶栏，PageScaffold 已有 8dp 上边距，再加 12dp 会显得空。
         if (index > 0) CardGap()
         SmallTitle(text = groupName)
-        Card(
+        GlassCard(
             modifier = Modifier.fillMaxWidth(),
-            pressFeedbackType = PressFeedbackType.None,
         ) {
             types.forEach { type ->
                 ArrowPreference(

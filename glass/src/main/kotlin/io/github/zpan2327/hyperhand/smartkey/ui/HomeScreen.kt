@@ -36,10 +36,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import io.github.zpan2327.hyperhand.smartkey.data.Rule
 import io.github.zpan2327.hyperhand.smartkey.data.RuleRepository
+import io.github.zpan2327.hyperhand.theme.LocalSkBackdrop
+import io.github.zpan2327.hyperhand.theme.hyperSkBackground
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -47,12 +48,13 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /** 模块首页：总开关、真实运行状态、规则列表与新建入口。 */
 @Composable
@@ -90,9 +92,8 @@ fun HomeScreen(
     ) {
         // ---------------------------------------------------------- 功能状态
         SmallTitle(text = stringResource(R.string.sk_068))
-        Card(
+        GlassCard(
             modifier = Modifier.fillMaxWidth(),
-            pressFeedbackType = PressFeedbackType.None,
         ) {
             SwitchPreference(
                 checked = masterEnabled,
@@ -111,9 +112,8 @@ fun HomeScreen(
         if (conflicts.isNotEmpty()) {
             CardGap()
             SmallTitle(text = stringResource(R.string.sk_073))
-            Card(
+            GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                pressFeedbackType = PressFeedbackType.None,
             ) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Text(
@@ -142,9 +142,8 @@ fun HomeScreen(
         // ---------------------------------------------------------- 规则
         CardGap()
         SmallTitle(text = stringResource(R.string.sk_076, rules.size))
-        Card(
+        GlassCard(
             modifier = Modifier.fillMaxWidth(),
-            pressFeedbackType = PressFeedbackType.None,
         ) {
             if (rules.isEmpty()) {
                 Column(
@@ -257,10 +256,11 @@ fun HomeScreen(
 
         // 删除二次确认：Miuix OverlayDialog（标题 18sp 居中 + 摘要 + 底部按钮），
         // 「删除」按钮用 error 色，确认时才真正删并给 alert 触感。
-        OverlayDialog(
+        GlassDialog(
             title = stringResource(R.string.sk_082),
             summary = pendingDelete?.let { stringResource(R.string.sk_083, it.name) } ?: "",
             show = pendingDelete != null,
+            backdrop = LocalSkBackdrop.current,
             onDismissRequest = { pendingDelete = null },
         ) {
             Row(
@@ -320,26 +320,34 @@ internal fun SmartKeyScaffoldContent(
 ) {
     val viewportPx = remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
-    Column(
+    val backdrop = LocalSkBackdrop.current
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(padding)
-            .nestedScroll(scrollBehavior.nestedScrollConnection)
-            // 放在 verticalScroll 之前才是「视口高度」；放在后面量到的是内容高度。
-            .onSizeChanged { if (it.height > 0) viewportPx.intValue = it.height }
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+            .hyperSkBackground(),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(
-                    min = with(density) {
-                        (viewportPx.intValue + OVERSCROLL_ROOM.roundToPx()).toDp()
-                    },
-                ),
-            content = content,
-        )
+                .fillMaxSize()
+                .padding(padding)
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                // 放在 verticalScroll 之前才是「视口高度」；放在后面量到的是内容高度。
+                .onSizeChanged { if (it.height > 0) viewportPx.intValue = it.height }
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(
+                        min = with(density) {
+                            (viewportPx.intValue + OVERSCROLL_ROOM.roundToPx()).toDp()
+                        },
+                    ),
+                content = content,
+            )
+        }
     }
 }
 

@@ -9,12 +9,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.zpan2327.hyperhand.smartkey.data.ModuleStatus
+import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /** 运行状态页：所有状态来自真实检测与 Hook 层上报，不伪造激活状态。 */
 @Composable
@@ -22,9 +21,8 @@ fun ColumnScope.StatusScreenContent(
     status: ModuleStatus,
 ) {
     SmallTitle(text = stringResource(R.string.sk_104))
-    Card(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        pressFeedbackType = PressFeedbackType.None,
     ) {
         StatusRow("system_server Hook", if (status.hookActive) stringResource(R.string.sk_105) else stringResource(R.string.sk_106), status.hookActive)
         StatusRow(stringResource(R.string.sk_107), boolText(status.lsposedInstalled), status.lsposedInstalled)
@@ -37,9 +35,8 @@ fun ColumnScope.StatusScreenContent(
     if (!status.hookActive) {
         CardGap()
         SmallTitle(text = stringResource(R.string.sk_112))
-        Card(
+        GlassCard(
             modifier = Modifier.fillMaxWidth(),
-            pressFeedbackType = PressFeedbackType.None,
         ) {
             Text(
                 text = stringResource(R.string.sk_113) +

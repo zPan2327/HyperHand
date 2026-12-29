@@ -31,6 +31,7 @@ import io.github.zpan2327.hyperhand.smartkey.data.PressType
 import io.github.zpan2327.hyperhand.smartkey.data.Rule
 import io.github.zpan2327.hyperhand.theme.LocalSkBackdrop
 import io.github.zpan2327.hyperhand.theme.hyperSkBackground
+import io.github.zpan2327.hyperhand.theme.hyperSkBackgroundColor
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -261,7 +262,7 @@ fun SmartKeyScaffold(
     val topAppBarState = rememberTopAppBarState()
     val scrollBehavior = MiuixScrollBehavior(topAppBarState)
     val haptics = rememberSkHaptics()
-    val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
+    val backdrop = rememberLayerBackdrop(backgroundColor = hyperSkBackgroundColor())
 
     val navigation: @Composable () -> Unit = {
         if (onBack != null) {

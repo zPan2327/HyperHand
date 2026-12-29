@@ -379,6 +379,7 @@ fun HyperSecondaryButton(
     text: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    contentColor: Color? = null,
     onClick: () -> Unit,
 ) {
     GlassDialogButton(
@@ -387,7 +388,12 @@ fun HyperSecondaryButton(
         enabled = enabled,
         role = GlassDialogButtonRole.Normal,
     ) {
-        Text(text = text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(
+            text = text,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+            color = contentColor ?: Color.Unspecified,
+        )
     }
 }
 

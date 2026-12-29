@@ -20,7 +20,7 @@ plugins {
 //   已发布正式版 2.9.10 (20910) < beta (29903) < 正式版 3.0.2 (30002)
 // 于是测试版能覆盖安装到正式版上，正式版发布后也能把测试版顶掉。
 // ===========================================================================
-val defaultVersionName = "3.5.3"
+val defaultVersionName = "3.5.5"
 
 fun fromEnvOrProperty(name: String): String? =
     providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
@@ -74,7 +74,10 @@ val derivedVersionCode: Int = run {
 // 3.5.3 = 30503（概览右上角改为 miuix 玻璃下拉菜单重启；新增「主题」二级页：
 //   颜色模式下拉 + 导航样式下拉，恢复 3.5.1 液态底栏；按键映射/引用页同步 Glass 组件与主题；
 //   修复对话框收起动画被立即卸载的问题）。
-val minVersionCode = 30503
+// 3.5.5 = 30505（主题页新增预测性返回开关；引用页/按键映射全部并入 NavDisplay 统一转场；
+//   概览右上角改用 miuix GlassIconButton；返回键从设置/关于回概览；设置页仅保留红色恢复默认；
+//   修复浅色模式玻璃页卡片不可见、编辑页拦截预测性返回、切换开关时重建页面抖动）。
+val minVersionCode = 30505
 
 val versionCodeValue = fromEnvOrProperty("VERSION_CODE")?.toIntOrNull()
     ?: maxOf(derivedVersionCode, minVersionCode)
@@ -251,6 +254,8 @@ dependencies {
     // SavedStateRegistryOwner，只有 ComponentActivity 会装好它们。activity 只是被其它依赖
     // 间接带上来的（没有 api 暴露），所以这里显式声明，避免依赖解析变动后突然编译不过。
     implementation("androidx.activity:activity:1.13.0")
+    // 主题页「预测性返回」开关：运行时改写 ApplicationInfo 的隐藏开关需要 HiddenApiBypass 豁免。
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
     // libxposed 的 API 只在编译期需要，绝对不能进 dex（框架在运行时提供）。
     compileOnly(files("libs/api-102.jar"))
 }

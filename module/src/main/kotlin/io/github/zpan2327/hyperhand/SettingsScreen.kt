@@ -105,7 +105,6 @@ fun SettingsScreen(
     bottomInsetPx: Int,
     onOpenKeyMapping: () -> Unit,
     onOpenTheme: () -> Unit,
-    onRestartScopes: (Set<String>) -> Unit,
 ) {
     val scroll = rememberLazyListState()
     val density = LocalDensity.current
@@ -127,11 +126,8 @@ fun SettingsScreen(
     }
     var smartKeySummary by remember { mutableStateOf(smartKeySummaryText(context)) }
     var status by remember { mutableStateOf("") }
-    var restarting by remember { mutableStateOf(false) }
     // 恢复默认参数是破坏性操作，先弹确认框（GlassDialog）再执行。
     var confirmReset by remember { mutableStateOf(false) }
-    // 「重启作用域」确认框：放在页面 Scaffold 内，GlassDialog 需要 Scaffold 的弹层宿主才能显示。
-    var confirmRestart by remember { mutableStateOf(false) }
 
 
     HyperScaffold(
@@ -486,22 +482,16 @@ fun SettingsScreen(
 
             item {
             // ================================================== 5. 底部操作
+            // 只保留「恢复默认参数」；重启入口统一在概览页右上角菜单。
+            // 文字用危险红（SonyPods 警示红 #FF5A52），提示这是破坏性操作。
             Spacer(Modifier.height(20.dp))
             HyperSecondaryButton(
                 text = stringResource(R.string.set_090),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
+                contentColor = HyperDanger,
                 onClick = { confirmReset = true },
-            )
-            Spacer(Modifier.height(10.dp))
-            HyperSecondaryButton(
-                text = stringResource(R.string.set_091),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                enabled = !restarting,
-                onClick = { confirmRestart = true },
             )
             }
         }
@@ -571,17 +561,6 @@ fun SettingsScreen(
                 }
             }
         }
-
-        // 重启作用域确认框：show 驱动显隐，收起动画可以完整播放。
-        RestartConfirmDialog(
-            show = confirmRestart,
-            onDismiss = { confirmRestart = false },
-            onConfirm = { picked ->
-                confirmRestart = false
-                onRestartScopes(picked)
-            },
-            backdrop = dialogBackdrop,
-        )
     }
 }
 

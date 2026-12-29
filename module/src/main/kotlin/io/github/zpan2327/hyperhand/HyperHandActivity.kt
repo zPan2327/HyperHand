@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.spring
@@ -43,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,14 +56,26 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
+import io.github.zpan2327.hyperhand.credits.CreditsScreen
 import io.github.zpan2327.hyperhand.glass.HyperGlassNavBar
 import io.github.zpan2327.hyperhand.glass.HyperIosNavBar
 import io.github.zpan2327.hyperhand.glass.rememberHyperIosNavItems
 import io.github.zpan2327.hyperhand.glass.rememberHyperNavItems
+import io.github.zpan2327.hyperhand.smartkey.SkAppPickResult
+import io.github.zpan2327.hyperhand.smartkey.SkAppPickerScreen
+import io.github.zpan2327.hyperhand.smartkey.SkConditionPickerScreen
+import io.github.zpan2327.hyperhand.smartkey.SkEditRuleScreen
+import io.github.zpan2327.hyperhand.smartkey.SkHomeScreen
+import io.github.zpan2327.hyperhand.smartkey.SkNavSession
+import io.github.zpan2327.hyperhand.smartkey.SkStatusScreen
+import io.github.zpan2327.hyperhand.smartkey.data.Condition
+import io.github.zpan2327.hyperhand.smartkey.data.ConditionType
 import io.github.zpan2327.hyperhand.theme.ThemePrefs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
@@ -113,14 +127,123 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
  */
 private val PageSnapSpec = spring<Float>(dampingRatio = 1f, stiffness = 320f)
 
+/**
+ * 主导航路由：三页主界面与全部二级页面都挂在同一个 Miuix `NavDisplay` 栈里。
+ *
+ * 之前主题页走 NavDisplay、引用页与按键映射各页是独立 Activity（系统窗口转场），两套动画
+ * 观感不一致；现在全部二级页面共用默认的 `NavTransitions.MiuixDefault` 转场与预测性返回。
+ */
+private data object RouteMain : NavKey
+
+private data object RouteTheme : NavKey
+
+private data object RouteCredits : NavKey
+
+private data object RouteSkHome : NavKey
+
+private data object RouteSkStatus : NavKey
+
+private data class RouteSkEdit(val token: Long, val ruleId: String?) : NavKey
+
+private data class RouteSkCondition(val editToken: Long) : NavKey
+
+private data class RouteSkAppPicker(
+    val conditionTypeId: String,
+    val selected: List<String>,
+    val pinSelected: Boolean,
+    val editToken: Long,
+    val appIndex: Int,
+    val fromCondition: Boolean,
+) : NavKey
+
+private const val STATE_NAV_STACK = "hh_nav_stack"
+
+/** 路由序列化：Activity 重建（配置变更 / 切换预测性返回）后恢复整条导航栈。 */
+private fun encodeRoute(key: NavKey): String = when (key) {
+    RouteMain -> "main"
+    RouteTheme -> "theme"
+    RouteCredits -> "credits"
+    RouteSkHome -> "sk_home"
+    RouteSkStatus -> "sk_status"
+    is RouteSkEdit -> JSONObject().apply {
+        put("t", "sk_edit"); put("token", key.token); put("ruleId", key.ruleId ?: JSONObject.NULL)
+    }.toString()
+    is RouteSkCondition -> JSONObject().apply {
+        put("t", "sk_cond"); put("token", key.editToken)
+    }.toString()
+    is RouteSkAppPicker -> JSONObject().apply {
+        put("t", "sk_app"); put("type", key.conditionTypeId); put("sel", JSONArray(key.selected))
+        put("pin", key.pinSelected); put("token", key.editToken); put("idx", key.appIndex)
+        put("fromCond", key.fromCondition)
+    }.toString()
+    else -> ""
+}
+
+private fun decodeRoute(raw: String): NavKey? {
+    if (raw.isEmpty()) return null
+    if (!raw.startsWith("{")) {
+        return when (raw) {
+            "main" -> RouteMain
+            "theme" -> RouteTheme
+            "credits" -> RouteCredits
+            "sk_home" -> RouteSkHome
+            "sk_status" -> RouteSkStatus
+            else -> null
+        }
+    }
+    return runCatching {
+        val o = JSONObject(raw)
+        when (o.getString("t")) {
+            "sk_edit" -> RouteSkEdit(
+                token = o.getLong("token"),
+                ruleId = if (o.isNull("ruleId")) null else o.getString("ruleId"),
+            )
+            "sk_cond" -> RouteSkCondition(o.getLong("token"))
+            "sk_app" -> {
+                val arr = o.optJSONArray("sel")
+                val selected = buildList { if (arr != null) for (i in 0 until arr.length()) add(arr.getString(i)) }
+                RouteSkAppPicker(
+                    conditionTypeId = o.getString("type"),
+                    selected = selected,
+                    pinSelected = o.optBoolean("pin", false),
+                    editToken = o.getLong("token"),
+                    appIndex = o.optInt("idx", -1),
+                    fromCondition = o.optBoolean("fromCond", false),
+                )
+            }
+            else -> null
+        }
+    }.getOrNull()
+}
+
 class HyperHandActivity : ComponentActivity() {
 
+    /** 全局导航栈（主界面 + 所有二级页面），与 NavDisplay 共用同一实例；重建时从 saved state 恢复。 */
+    private lateinit var backStack: SnapshotStateList<NavKey>
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 预测性返回开关只对新创建的 Activity 生效：要在 super.onCreate 之前同步给 ApplicationInfo。
+        PredictiveBack.sync(application)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         actionBar?.hide()
+        // 所有二级页面都走 Activity 内的 Miuix NavDisplay 转场，不再需要系统窗口动画；
+        // 关掉 Activity 转场后，主题页切换预测性返回时的原地重建也不会出现窗口缩放/淡入的“抖动”。
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        }
         val overviewVm = ViewModelProvider(this)[OverviewViewModel::class.java]
         val settingsVm = ViewModelProvider(this)[SettingsViewModel::class.java]
+
+        backStack = mutableStateListOf<NavKey>().apply {
+            savedInstanceState?.getStringArrayList(STATE_NAV_STACK)
+                ?.forEach { raw -> decodeRoute(raw)?.let(::add) }
+            if (isEmpty()) {
+                add(RouteMain)
+                if (intent?.getBooleanExtra("theme", false) == true) add(RouteTheme)
+            }
+        }
 
         pushState(overviewVm)
         // 开关在别处被改动时要跟上。盯 Settings.Global 的**真实写入**而不是保存广播：
@@ -140,17 +263,19 @@ class HyperHandActivity : ComponentActivity() {
         setContent {
             HyperTheme {
                 HyperHandApp(
+                    backStack = backStack,
                     overviewVm = overviewVm,
                     settingsVm = settingsVm,
                     startPage = intent?.getIntExtra("page", 0) ?: 0,
-                    startTheme = intent?.getBooleanExtra("theme", false) ?: false,
-                    onOpenKeyMapping = {
-                        startActivity(
-                            android.content.Intent(this, io.github.zpan2327.hyperhand.smartkey.SmartKeyActivity::class.java),
-                        )
-                    },
                 )
             }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::backStack.isInitialized) {
+            outState.putStringArrayList(STATE_NAV_STACK, ArrayList(backStack.map(::encodeRoute)))
         }
     }
 
@@ -180,23 +305,22 @@ class HyperHandActivity : ComponentActivity() {
     }
 }
 
-/** 页面路由：主界面（三页 + 底栏）与主题二级页。 */
-private data object RouteMain : NavKey
-
-private data object RouteTheme : NavKey
-
 @Composable
 private fun HyperHandApp(
+    backStack: SnapshotStateList<NavKey>,
     overviewVm: OverviewViewModel,
     settingsVm: SettingsViewModel,
-    onOpenKeyMapping: () -> Unit,
     startPage: Int = 0,
-    startTheme: Boolean = false,
 ) {
     val colors = hyperColors
     val themeState = LocalHyperThemeState.current
     val density = LocalDensity.current
     val context = LocalContext.current
+    // 按键映射流程的页间结果/数据版本；只活在本次 Activity 生命周期内。
+    val skSession = remember { SkNavSession() }
+    // 编辑页路由的非零令牌：保证每次进入编辑页在 NavDisplay 里都是独立条目（含草稿保存态）。
+    val editTokens = remember { longArrayOf(System.nanoTime()) }
+    val nextEditToken: () -> Long = { ++editTokens[0] }
     // 与 SonyPods BarBlurHost 一致：录制层先铺底色再录内容。空白处是纯底色而不是透明，
     // 玻璃合成后与页面背景完全同色 —— 否则条体/胶囊静止时比背景深 1 级，交界出一道淡痕。
     val backdrop = rememberLayerBackdrop(backgroundColor = colors.bg)
@@ -223,9 +347,14 @@ private fun HyperHandApp(
         if (clickTarget != null && pagerState.settledPage == clickTarget) clickTarget = null
     }
     val scope = rememberCoroutineScope()
+    // 主界面停在设置页 / 关于页时，系统返回先回到概览页，而不是直接退出桌面。
+    // 二级页面（栈深 > 1）的返回由 NavDisplay 自己处理（含预测性返回手势）。
+    BackHandler(enabled = backStack.size <= 1 && pagerState.currentPage != 0) {
+        scope.launch { pagerState.animateScrollToPage(0, animationSpec = PageSnapSpec) }
+    }
     val overview by overviewVm.state.collectAsState()
     val settings by settingsVm.values.collectAsState()
-    // 重启作用域快捷操作：概览页下拉菜单 / 设置页重启确认框共用。
+    // 重启作用域快捷操作：概览页下拉菜单使用。
     val restartScopes: (Set<String>) -> Unit = { picked ->
         scope.launch {
             performScopeRestart(context, picked) { }
@@ -239,16 +368,11 @@ private fun HyperHandApp(
         maxOf(WindowInsets.systemBars.getBottom(this), WindowInsets.systemGestures.getBottom(this))
     }
 
-    // miuix 官方导航栈：主题二级页走 NavDisplay 的默认转场（NavTransitions.MiuixDefault）+
-    // NavDisplayEffects 圆角裁切，和 KernelSU / SonyPods 的设置页入场、退场完全一致。
-    val backStack = remember(startTheme) {
-        mutableStateListOf<NavKey>().apply {
-            add(RouteMain)
-            if (startTheme) add(RouteTheme)
-        }
-    }
+    // 全局导航栈由 Activity 持有（重建时恢复）；这里只负责弹栈。
+    // 所有二级页面（主题 / 引用 / 按键映射各页）都走 NavDisplay 默认的 MiuixDefault 转场 +
+    // NavDisplayEffects 圆角裁切，进入、退出、预测性返回动画完全一致。
     val popRoute: () -> Unit = {
-        if (backStack.size > 1) backStack.removeLastOrNull()
+        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     }
 
     // 外层透明 Scaffold：提供根级 MiuixPopupHost，页面里的 GlassDialog 渲染在悬浮底栏之上，
@@ -296,20 +420,15 @@ private fun HyperHandApp(
                                 vm = settingsVm,
                                 statusInsetPx = statusPx,
                                 bottomInsetPx = bottomPx,
-                                onOpenKeyMapping = onOpenKeyMapping,
+                                onOpenKeyMapping = { backStack.add(RouteSkHome) },
                                 onOpenTheme = { backStack.add(RouteTheme) },
-                                onRestartScopes = restartScopes,
                             )
 
                             else -> AboutScreen(
                                 statusInsetPx = statusPx,
                                 bottomInsetPx = bottomPx,
                                 active = pagerState.currentPage == 2,
-                                onOpenCredits = {
-                                    context.startActivity(
-                                        android.content.Intent(context, io.github.zpan2327.hyperhand.credits.CreditsActivity::class.java),
-                                    )
-                                },
+                                onOpenCredits = { backStack.add(RouteCredits) },
                             )
                         }
                     }
@@ -365,6 +484,92 @@ private fun HyperHandApp(
             }
             entry<RouteTheme> {
                 ThemeScreen(onBack = popRoute)
+            }
+            entry<RouteCredits> {
+                CreditsScreen(onBack = popRoute)
+            }
+            entry<RouteSkHome> {
+                SkHomeScreen(
+                    session = skSession,
+                    onBack = popRoute,
+                    onOpenStatus = { backStack.add(RouteSkStatus) },
+                    onOpenEdit = { ruleId -> backStack.add(RouteSkEdit(nextEditToken(), ruleId)) },
+                )
+            }
+            entry<RouteSkStatus> {
+                SkStatusScreen(session = skSession, onBack = popRoute)
+            }
+            entry<RouteSkEdit> { route ->
+                SkEditRuleScreen(
+                    session = skSession,
+                    editToken = route.token,
+                    ruleId = route.ruleId,
+                    onBack = popRoute,
+                    onSaved = {
+                        skSession.notifyDataChanged()
+                        popRoute()
+                    },
+                    onAddCondition = { backStack.add(RouteSkCondition(route.token)) },
+                    onPickApps = { index, condition ->
+                        // 「更换应用」：带上已选包名（可取消勾选）并置顶当前应用。
+                        backStack.add(
+                            RouteSkAppPicker(
+                                conditionTypeId = condition.type.id,
+                                selected = condition.packages,
+                                pinSelected = true,
+                                editToken = route.token,
+                                appIndex = index,
+                                fromCondition = false,
+                            ),
+                        )
+                    },
+                )
+            }
+            entry<RouteSkCondition> { route ->
+                SkConditionPickerScreen(
+                    onBack = popRoute,
+                    onPick = { type ->
+                        skSession.pendingCondition = Condition(type)
+                        popRoute()
+                    },
+                    onPickAppCondition = { type ->
+                        backStack.add(
+                            RouteSkAppPicker(
+                                conditionTypeId = type.id,
+                                selected = emptyList(),
+                                pinSelected = false,
+                                editToken = route.editToken,
+                                appIndex = -1,
+                                fromCondition = true,
+                            ),
+                        )
+                    },
+                )
+            }
+            entry<RouteSkAppPicker> { route ->
+                SkAppPickerScreen(
+                    initialSelected = route.selected,
+                    pinSelected = route.pinSelected,
+                    onBack = popRoute,
+                    onConfirm = { packages ->
+                        if (route.fromCondition) {
+                            val type = ConditionType.from(route.conditionTypeId)
+                            if (type != null) {
+                                skSession.pendingCondition = Condition(type, packages)
+                            }
+                            // 「编辑 → 添加条件 → 选应用」：选完直接回到编辑页。
+                            popRoute()
+                            popRoute()
+                        } else {
+                            skSession.pendingAppPick = SkAppPickResult(
+                                editToken = route.editToken,
+                                appIndex = route.appIndex,
+                                packages = packages,
+                            )
+                            popRoute()
+                        }
+                    },
+                )
             }
         }
         }

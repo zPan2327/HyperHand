@@ -48,36 +48,8 @@
             </intent-filter>
         </activity>
 
-        <!-- 智能按键映射首页（Miuix Compose），从设置页第一项启动。 -->
-        <activity
-            android:name="io.github.zpan2327.hyperhand.smartkey.SmartKeyActivity"
-            android:exported="false"
-            android:label="@string/activity_key_mapping" />
-
-        <!-- 以下每一页都是独立 Activity：进入/退出动画完全由系统窗口转场完成，
-             与「设置页 → 智能按键映射」同源。不要在应用内手写转场去仿它。 -->
-        <activity
-            android:name="io.github.zpan2327.hyperhand.smartkey.SkStatusActivity"
-            android:exported="false"
-            android:label="@string/activity_status" />
-        <activity
-            android:name="io.github.zpan2327.hyperhand.smartkey.SkEditRuleActivity"
-            android:exported="false"
-            android:label="@string/activity_edit_rule" />
-        <activity
-            android:name="io.github.zpan2327.hyperhand.smartkey.SkConditionPickerActivity"
-            android:exported="false"
-            android:label="@string/activity_add_condition" />
-        <activity
-            android:name="io.github.zpan2327.hyperhand.smartkey.SkAppPickerActivity"
-            android:exported="false"
-            android:label="@string/activity_pick_app" />
-
-        <!-- 关于页「引用」的二级页面：逐项列出引用到的开源项目，点击打开对应仓库。 -->
-        <activity
-            android:name="io.github.zpan2327.hyperhand.credits.CreditsActivity"
-            android:exported="false"
-            android:label="@string/activity_credits" />
+        <!-- 主题、引用、智能按键映射及其子页面已全部并入 HyperHandActivity 的 Miuix NavDisplay
+             导航栈：所有二级界面共用同一套 Miuix 转场与预测性返回，不再各自起独立窗口。 -->
 
         <!-- 按键手势自检（无界面）：跑 SkEngine 的全组合用例，结果打到 logcat TAG=HHSKTest。 -->
         <activity

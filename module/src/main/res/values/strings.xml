@@ -332,6 +332,9 @@
     <string name="theme_nav_ios_summary">3.5.1 液态玻璃底栏</string>
     <string name="theme_nav_default">默认</string>
     <string name="theme_nav_default_summary">OS4 Glass 导航底栏</string>
+    <string name="section_gesture">返回手势</string>
+    <string name="row_predictive_back">预测性返回</string>
+    <string name="row_predictive_back_summary">返回手势进行中预览上一页，松手后完成返回</string>
     <string name="restart_scope_home_summary">只重启小米桌面</string>
     <string name="restart_scope_home">系统桌面</string>
     <string name="restart_scope_sysui_summary">只重启系统界面</string>

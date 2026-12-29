@@ -36,6 +36,7 @@ object ThemePrefs {
     private const val NAME = "hyperhand_theme"
     private const val K_COLOR_MODE = "color_mode"
     private const val K_NAV_STYLE = "nav_style"
+    private const val K_PREDICTIVE_BACK = "predictive_back"
 
     /** 浅色模式：强制浅色 + 纯色背景。 */
     const val COLOR_LIGHT = 0
@@ -70,6 +71,20 @@ object ThemePrefs {
 
     fun setNavStyle(context: Context, style: Int) {
         prefs(context).edit().putInt(K_NAV_STYLE, style.coerceIn(NAV_IOS, NAV_DEFAULT)).apply()
+    }
+
+    /**
+     * 预测性返回手势（Android 13+）：开启后系统在返回手势进行中就回调进度，页面可跟手预览；
+     * 关闭则恢复为普通返回（松手才执行）。默认开启（targetSdk 35+ 的平台默认行为）。
+     *
+     * 该值最终写入 [android.content.pm.ApplicationInfo] 的隐藏开关
+     * `setEnableOnBackInvokedCallback`，新创建的 Activity 才会读取，因此切换后需重建页面。
+     */
+    fun predictiveBack(context: Context): Boolean =
+        prefs(context).getBoolean(K_PREDICTIVE_BACK, true)
+
+    fun setPredictiveBack(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(K_PREDICTIVE_BACK, enabled).apply()
     }
 
     /** 流光溢彩跟随系统深浅色；浅色 / 深色强制覆盖。 */
@@ -110,15 +125,29 @@ fun HyperGlassTheme(content: @Composable () -> Unit) {
 }
 
 /**
+ * glass 模块页面的不透明底色：
+ * - 浅色模式取与主界面一致的 `#F7F7F7`（主界面 `HyperColors.bg` 同值）。Miuix 浅色
+ *   `colorScheme.background` 是纯白 `#FFFFFF`，而默认 `GlassCard` 也是近纯白，两者叠在
+ *   一起卡片会完全消失在背景里；换成浅灰底后卡片层次与主界面设置页一致。
+ * - 深色模式沿用 Miuix 的 background（卡片与其有明暗差，原本就正常）。
+ */
+@Composable
+fun hyperSkBackgroundColor(): Color {
+    val base = MiuixTheme.colorScheme.background
+    if (LocalSkColorMode.current == ThemePrefs.COLOR_AURORA) return base
+    return if (base.luminance() >= 0.5f) Color(0xFFF7F7F7) else base
+}
+
+/**
  * 页面环境背景：
  * - 颜色模式为「流光溢彩」时铺彩色纵向渐变 + 三团低饱和径向色晕；
- * - 其余模式统一使用当前主题的 background 纯色。
+ * - 其余模式统一使用 [hyperSkBackgroundColor] 纯色。
  */
 @Composable
 fun Modifier.hyperSkBackground(): Modifier {
     val mode = LocalSkColorMode.current
     val bg = MiuixTheme.colorScheme.background
-    if (mode != ThemePrefs.COLOR_AURORA) return background(bg)
+    if (mode != ThemePrefs.COLOR_AURORA) return background(hyperSkBackgroundColor())
     val night = bg.luminance() < 0.5f
     return drawBehind { drawHyperAurora(night) }
 }

@@ -1,14 +1,10 @@
 package io.github.zpan2327.hyperhand
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -20,28 +16,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
-import top.yukonga.miuix.kmp.glass.glass
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
-import top.yukonga.miuix.kmp.glass.glassShadow
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassShadow
-import top.yukonga.miuix.kmp.material.GlassShadows
-import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.MiuixIndication
 
 /**
  * 顶栏玻璃菜单（对齐 KernelSU 的 `GlassMenuHost` / `GlassMenuButton`）。
@@ -104,8 +90,7 @@ fun HyperGlassMenuHost(content: @Composable () -> Unit) {
             key(entry) {
                 Box(
                     modifier = Modifier
-                        .zIndex(if (host.latest === entry.menu) 1f else 0f)
-                        .focusProperties { if (!entry.menu.isOpen) canFocus = false },
+                        .zIndex(if (host.latest === entry.menu) 1f else 0f),
                     content = entry.content,
                 )
             }
@@ -117,7 +102,7 @@ fun HyperGlassMenuHost(content: @Composable () -> Unit) {
 private fun GlassMenuLayer(menu: GlassMenuState, content: @Composable BoxScope.() -> Unit) {
     val host = LocalGlassMenus.current
     if (host == null) {
-        Box(Modifier.focusProperties { if (!menu.isOpen) canFocus = false }, content = content)
+        Box(content = content)
         return
     }
     val currentContent by rememberUpdatedState(content)
@@ -129,11 +114,11 @@ private fun GlassMenuLayer(menu: GlassMenuState, content: @Composable BoxScope.(
 }
 
 /**
- * 顶栏圆角玻璃图标按钮 + 锚定下拉菜单（miuix `GlassTransformPopup`）。
+ * 顶栏玻璃图标按钮 + 锚定下拉菜单（miuix `GlassTransformPopup`）。
  *
- * 按钮必须放在 `GlassTopAppBar` 的 `actions` 里，继承顶栏的 `GlassHeaderContext`：
- * 静止时也有完整的圆形玻璃材质（此前放在顶栏外的独立浮层里，未滚动时圆底不显示）。
- * 图标带 `glassPopupAnchorContent`，菜单展开/收起时由锚点接管图标过渡，不会抖动或重影。
+ * 直接使用 miuix 的 [GlassIconButton]：它继承 `GlassTopAppBar` 的按钮进度 —— 页面静止时
+ * 只显示裸图标、不画圆形轮廓，页面滚动后才随顶栏材质淡入圆形玻璃底，与引用页 / 按键映射页
+ * 左上角返回按钮完全一致。之前这里手绘的常显圆形玻璃面已移除。
  */
 @Composable
 fun HyperGlassMenuButton(
@@ -158,7 +143,7 @@ fun HyperGlassMenuButton(
             },
         ) { content(dismiss) }
     }
-    RoundGlassActionButton(
+    GlassIconButton(
         onClick = { if (menu.isOpen) menu.dismiss() else menu.open() },
         modifier = modifier.glassPopupAnchor(
             anchor = anchor,
@@ -172,73 +157,6 @@ fun HyperGlassMenuButton(
             tint = tint,
             modifier = Modifier.glassPopupAnchorContent(anchor),
         )
-    }
-}
-
-/**
- * 常显圆形玻璃按钮。
- *
- * 顶栏自带的 `GlassIconButton` 会跟随顶栏滚动进度淡入（`materialProgress` 在未滚动时为 0），
- * 静止时只剩一个裸图标、看不到圆形底。这里直接用 miuix 公开的 `Modifier.glass` 按顶栏按钮
- * 同一套材质（`buttonMaterial / buttonStroke / buttonFill / GlassShadows.Regular`）画一个
- * 恒显的 44dp 圆形玻璃面，放在 `GlassTopAppBar` 的 `actions` 槽位里保持排版一致。
- */
-@Composable
-private fun RoundGlassActionButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val backdrop = LocalHyperBackdrop.current
-    val shape = rememberSquircleShape(GlassShape(GlassTopAppBarDefaults.ButtonSize / 2))
-    val interaction = remember { MutableInteractionSource() }
-    val pressedOverlay = GlassTopAppBarDefaults.buttonPressedOverlay()
-    val indication = remember(pressedOverlay) {
-        MiuixIndication(
-            color = pressedOverlay.copy(alpha = 1f),
-            pressAlpha = pressedOverlay.alpha,
-            hoverAlpha = 0f,
-        )
-    }
-    val material = GlassTopAppBarDefaults.buttonMaterial()
-    val stroke = GlassTopAppBarDefaults.buttonStroke()
-    val fill = GlassTopAppBarDefaults.buttonFill()
-    Box(
-        modifier = modifier
-            .size(GlassTopAppBarDefaults.ButtonSize)
-            .glassShadow(shape, GlassShadows.Regular)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .then(
-                    if (backdrop != null) {
-                        Modifier.glass(
-                            backdrop = backdrop,
-                            shape = shape,
-                            style = GlassDefaults.Style,
-                            material = material,
-                            stroke = stroke,
-                            shading = false,
-                        )
-                    } else {
-                        Modifier.background(fill)
-                    },
-                ),
-        )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .clip(shape)
-                .indication(interaction, indication),
-        )
-        content()
     }
 }
 

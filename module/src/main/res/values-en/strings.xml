@@ -330,6 +330,9 @@
     <string name="theme_nav_ios_summary">3.5.1 liquid glass navigation bar</string>
     <string name="theme_nav_default">Default</string>
     <string name="theme_nav_default_summary">OS4 Glass navigation bar</string>
+    <string name="section_gesture">Back gesture</string>
+    <string name="row_predictive_back">Predictive back</string>
+    <string name="row_predictive_back_summary">Preview the previous page during the back gesture and complete it on release</string>
     <string name="restart_scope_home_summary">Restart the launcher only</string>
     <string name="restart_scope_home">System launcher</string>
     <string name="restart_scope_sysui_summary">Restart System UI only</string>

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -133,17 +134,25 @@ val LocalHyperColors = staticCompositionLocalOf<HyperColors> {
 /** 当前页面的 LayerBackdrop：给 GlassTopAppBar / GlassDialog / GlassDropdown 等 OS4 Glass 组件采样。 */
 val LocalHyperBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
-/** 当前主题状态：颜色模式（[ThemePrefs.COLOR_*]）与导航样式（[ThemePrefs.NAV_*]）。 */
+/** 当前主题状态：颜色模式（[ThemePrefs.COLOR_*]）、导航样式与预测性返回开关。 */
 data class HyperThemeState(
     val colorMode: Int = ThemePrefs.COLOR_SYSTEM,
     val navStyle: Int = ThemePrefs.NAV_DEFAULT,
+    val predictiveBack: Boolean = true,
 )
 
 /** 主题切换回调：写入 [ThemePrefs] 并立即驱动整个界面重组。 */
 data class HyperThemeCallbacks(
     val setColorMode: (Int) -> Unit,
     val setNavStyle: (Int) -> Unit,
+    val setPredictiveBack: (Boolean) -> Unit,
 )
+
+/**
+ * 危险操作文字色（恢复默认参数等）—— 取 SonyPods 的警示红 `Color(0xFFFF5A52)`，
+ * 与概览页「未启用」状态同色，在浅色 / 深色背景上都清晰可读。
+ */
+val HyperDanger: Color = Color(0xFFFF5A52)
 
 val LocalHyperThemeState = staticCompositionLocalOf { HyperThemeState() }
 
@@ -350,6 +359,7 @@ fun HyperTheme(
     val configuration = LocalConfiguration.current
     var colorMode by remember { mutableIntStateOf(ThemePrefs.colorMode(context)) }
     var navStyle by remember { mutableIntStateOf(ThemePrefs.navStyle(context)) }
+    var predictiveBack by remember { mutableStateOf(ThemePrefs.predictiveBack(context)) }
     val night = remember(configuration.uiMode, colorMode) {
         ThemePrefs.isNight(context, colorMode)
     }
@@ -364,14 +374,20 @@ fun HyperTheme(
                 ThemePrefs.setNavStyle(context, style)
                 navStyle = style
             },
+            setPredictiveBack = { enabled ->
+                ThemePrefs.setPredictiveBack(context, enabled)
+                predictiveBack = enabled
+            },
         )
     }
 
     val body: @Composable () -> Unit = {
         CompositionLocalProvider(
             LocalHyperColors provides colors,
-            LocalHyperThemeState provides HyperThemeState(colorMode, navStyle),
+            LocalHyperThemeState provides HyperThemeState(colorMode, navStyle, predictiveBack),
             LocalHyperThemeCallbacks provides callbacks,
+            // :glass 模块的按键映射 / 引用页读取同一份颜色模式来绘制纯色 / 流光溢彩背景。
+            io.github.zpan2327.hyperhand.theme.LocalSkColorMode provides colorMode,
             content = content,
         )
     }

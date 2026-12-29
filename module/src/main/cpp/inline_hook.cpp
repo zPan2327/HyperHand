@@ -9,6 +9,7 @@
 //     浮点寄存器 v0-v7，Dart PointerEvent 的 dx/dy(double)变垃圾，手势链断裂
 //     （hook 触发但图标点不了、长按不弹菜单）。补齐全量 q0-q31 保存恢复。
 #include "inline_hook.h"
+#include "hook_health.h"
 
 #include <android/log.h>
 #include <sys/mman.h>
@@ -115,6 +116,10 @@ int install_inline_hook(uintptr_t target, uintptr_t handler, void *user) {
     memcpy(reinterpret_cast<void *>(target), stub, sizeof(stub));
     __builtin___clear_cache(reinterpret_cast<char *>(target),
                             reinterpret_cast<char *>(target) + sizeof(stub));
+
+    const char *tag = (user && *(const char *)user) ? (const char *)user : "inline";
+    hh_hook_track(target, reinterpret_cast<const uint8_t *>(stub),
+                  reinterpret_cast<const uint8_t *>(orig), tag);
 
     LOGI("installed hook target=0x%lx tramp=0x%lx handler=0x%lx user=0x%lx "
          "orig=%08x %08x %08x %08x",

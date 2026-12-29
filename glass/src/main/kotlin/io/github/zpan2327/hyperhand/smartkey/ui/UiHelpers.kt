@@ -1,5 +1,7 @@
 package io.github.zpan2327.hyperhand.smartkey.ui
 
+import io.github.zpan2327.hyperhand.glass.HhIcons
+
 import io.github.zpan2327.hyperhand.glass.R
 import android.content.Context
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,25 +31,6 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
-import top.yukonga.miuix.kmp.icon.extended.ChevronForward
-import top.yukonga.miuix.kmp.icon.extended.GridView
-import top.yukonga.miuix.kmp.icon.extended.Hide
-import top.yukonga.miuix.kmp.icon.extended.Lock
-import top.yukonga.miuix.kmp.icon.extended.MicSlash
-import top.yukonga.miuix.kmp.icon.extended.Music
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Pause
-import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.extended.Playlist
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Remove
-import top.yukonga.miuix.kmp.icon.extended.Show
-import top.yukonga.miuix.kmp.icon.extended.Unlock
-import top.yukonga.miuix.kmp.icon.extended.VolumeOff
-import top.yukonga.miuix.kmp.icon.extended.VolumeUp
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // ---- 展示用标签 ----
@@ -198,17 +181,17 @@ fun Logic.shortLabel(c: Context): String = c.getString(
 // 米家的每行左侧都有设备缩略图；这里没有设备，按条件的语义取 Miuix 图标。
 
 val KeyType.icon: ImageVector get() = when (this) {
-    KeyType.VOLUME_UP -> MiuixIcons.VolumeUp
-    KeyType.VOLUME_DOWN -> MiuixIcons.VolumeOff
+    KeyType.VOLUME_UP -> HhIcons.VolumeUp
+    KeyType.VOLUME_DOWN -> HhIcons.VolumeOff
 }
 
 val ActionType.icon: ImageVector get() = when (this) {
-    ActionType.PASS_THROUGH -> MiuixIcons.Ok
-    ActionType.NEXT -> MiuixIcons.ChevronForward
-    ActionType.PREVIOUS -> MiuixIcons.ChevronBackward
-    ActionType.PLAY -> MiuixIcons.Play
-    ActionType.PAUSE -> MiuixIcons.Pause
-    ActionType.PLAY_PAUSE -> MiuixIcons.Play
+    ActionType.PASS_THROUGH -> HhIcons.Ok
+    ActionType.NEXT -> HhIcons.ChevronForward
+    ActionType.PREVIOUS -> HhIcons.ChevronBackward
+    ActionType.PLAY -> HhIcons.Play
+    ActionType.PAUSE -> HhIcons.Pause
+    ActionType.PLAY_PAUSE -> HhIcons.Play
 }
 
 val ConditionType.icon: ImageVector get() = when (this) {
@@ -216,26 +199,26 @@ val ConditionType.icon: ImageVector get() = when (this) {
     ConditionType.ANY_APP_PLAYING,
     ConditionType.AUDIO_PLAYING,
     ConditionType.AUDIO_PAUSED,
-    ConditionType.AUDIO_STOPPED -> MiuixIcons.Music
+    ConditionType.AUDIO_STOPPED -> HhIcons.Music
 
     ConditionType.APP_RUNNING,
     ConditionType.APP_NOT_RUNNING,
     ConditionType.APP_FOREGROUND,
     ConditionType.APP_NOT_FOREGROUND,
-    ConditionType.APP_PAUSED -> MiuixIcons.GridView
+    ConditionType.APP_PAUSED -> HhIcons.GridView
 
     ConditionType.APP_NO_SESSION,
-    ConditionType.NO_MEDIA_SESSION -> MiuixIcons.MicSlash
+    ConditionType.NO_MEDIA_SESSION -> HhIcons.MicSlash
 
-    ConditionType.MULTIPLE_SESSIONS -> MiuixIcons.Playlist
+    ConditionType.MULTIPLE_SESSIONS -> HhIcons.Playlist
 
-    ConditionType.SCREEN_ON -> MiuixIcons.Show
-    ConditionType.SCREEN_OFF -> MiuixIcons.Hide
-    ConditionType.UNLOCKED -> MiuixIcons.Unlock
-    ConditionType.LOCKED -> MiuixIcons.Lock
+    ConditionType.SCREEN_ON -> HhIcons.Show
+    ConditionType.SCREEN_OFF -> HhIcons.Hide
+    ConditionType.UNLOCKED -> HhIcons.Unlock
+    ConditionType.LOCKED -> HhIcons.Lock
 
-    ConditionType.CHARGING -> MiuixIcons.Refresh
-    ConditionType.NOT_CHARGING -> MiuixIcons.Remove
+    ConditionType.CHARGING -> HhIcons.Refresh
+    ConditionType.NOT_CHARGING -> HhIcons.Remove
 }
 
 /** 规则摘要（首页列表用）：条件带上应用名称。 */
@@ -275,7 +258,7 @@ fun SmartKeyScaffold(
         if (onBack != null) {
             IconButton(onClick = { haptics.click(); onBack() }) {
                 Icon(
-                    imageVector = MiuixIcons.Back,
+                    imageVector = HhIcons.Back,
                     contentDescription = stringResource(R.string.sk_back),
                     tint = MiuixTheme.colorScheme.onSurface,
                 )

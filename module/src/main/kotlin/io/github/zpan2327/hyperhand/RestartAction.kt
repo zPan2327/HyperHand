@@ -28,6 +28,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -133,19 +137,17 @@ suspend fun performScopeRestart(
 fun RestartConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: (Set<String>) -> Unit,
+    backdrop: Backdrop? = null,
 ) {
     // 默认三项全选（SonyPods 的做法：进入时默认全选）。
     var selected by remember {
         mutableStateOf(setOf("system", "com.android.systemui", "com.miui.home"))
     }
+    val glass = backdrop != null
+    val title = stringResource(R.string.main_041)
+    val summary = stringResource(R.string.main_042)
 
-    WindowDialog(
-        show = true,
-        title = stringResource(R.string.main_041),
-        summary = stringResource(R.string.main_042),
-        onDismissRequest = onDismiss,
-        onDismissFinished = {},
-    ) {
+    val body: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -172,18 +174,48 @@ fun RestartConfirmDialog(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TextButton(
-                text = stringResource(android.R.string.cancel),
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                text = stringResource(R.string.main_043),
-                onClick = { onConfirm(selected) },
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-            )
+            if (glass) {
+                GlassDialogButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(android.R.string.cancel)) }
+                GlassDialogButton(
+                    onClick = { onConfirm(selected) },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Primary,
+                ) { Text(stringResource(R.string.main_043)) }
+            } else {
+                TextButton(
+                    text = stringResource(android.R.string.cancel),
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    text = stringResource(R.string.main_043),
+                    onClick = { onConfirm(selected) },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                )
+            }
         }
+    }
+
+    if (backdrop != null) {
+        GlassDialog(
+            show = true,
+            onDismissRequest = onDismiss,
+            backdrop = backdrop,
+            title = title,
+            summary = summary,
+        ) { body() }
+    } else {
+        WindowDialog(
+            show = true,
+            title = title,
+            summary = summary,
+            onDismissRequest = onDismiss,
+            onDismissFinished = {},
+        ) { body() }
     }
 }
 

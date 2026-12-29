@@ -1,5 +1,7 @@
 package io.github.zpan2327.hyperhand.smartkey.ui
 
+import io.github.zpan2327.hyperhand.glass.HhIcons
+
 import io.github.zpan2327.hyperhand.glass.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -44,10 +46,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.popup.OverlayDropdownPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -117,7 +115,7 @@ fun SkSectionTitleDropdown(
             // 行尾箭头旋转 90° 当「可展开」的小折角：`ExpandMore` 在 14dp 下笔画糊成一团，
             // 直接复用信息行同一枚 ArrowRight（10×16）转过来，粗细与行内箭头一致。
             Icon(
-                imageVector = MiuixIcons.Basic.ArrowRight,
+                imageVector = HhIcons.ChevronForward,
                 contentDescription = null,
                 modifier = Modifier
                     .size(width = 10.dp, height = 16.dp)
@@ -200,7 +198,7 @@ fun SkItemRow(
         }
         Spacer(Modifier.width(12.dp))
         Icon(
-            imageVector = MiuixIcons.Basic.ArrowRight,
+            imageVector = HhIcons.ChevronForward,
             contentDescription = null,
             modifier = Modifier.size(width = 10.dp, height = 16.dp),
             tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
@@ -230,7 +228,7 @@ fun SkAddRow(text: String, onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = MiuixIcons.Add,
+                imageVector = HhIcons.Add,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 tint = MiuixTheme.colorScheme.primary,
@@ -333,7 +331,7 @@ fun SkValueRow(
         )
         Spacer(Modifier.width(8.dp))
         Icon(
-            imageVector = MiuixIcons.Basic.ArrowRight,
+            imageVector = HhIcons.ChevronForward,
             contentDescription = null,
             modifier = Modifier.size(width = 10.dp, height = 16.dp),
             tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
@@ -366,7 +364,7 @@ fun SkOptionRow(title: String, selected: Boolean, onClick: () -> Unit) {
         if (selected) {
             Spacer(Modifier.width(8.dp))
             Icon(
-                imageVector = MiuixIcons.Ok,
+                imageVector = HhIcons.Ok,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
                 tint = MiuixTheme.colorScheme.primary,

@@ -22,6 +22,7 @@
 #include <unistd.h>
 #include <atomic>
 
+#include "hook_health.h"
 #include "runtime_resolver.h"
 #include "safe_mem.h"
 
@@ -149,7 +150,8 @@ static bool valid_dart_entry_shape(const uint32_t w[4]) {
     return true;
 }
 
-static int patch_entry(uintptr_t target, uintptr_t replacement) {
+static int patch_entry(uintptr_t target, uintptr_t replacement, const uint32_t orig[4],
+                       const char *name) {
     long ps = sysconf(_SC_PAGESIZE);
     if (ps <= 0) ps = 4096;
     uintptr_t page = target & ~(uintptr_t)(ps - 1);
@@ -165,6 +167,8 @@ static int patch_entry(uintptr_t target, uintptr_t replacement) {
     };
     memcpy((void *)target, stub, 16);
     __builtin___clear_cache((char *)target, (char *)target + 16);
+    hh_hook_track(target, reinterpret_cast<const uint8_t *>(stub),
+                  reinterpret_cast<const uint8_t *>(orig), name);
     return 0;
 }
 
@@ -746,7 +750,7 @@ void launcher_dart_geom_install(uintptr_t base) {
             continue;
         }
         *t.orig_slot = tramp;
-        int rc = patch_entry(addr, t.shim);
+        int rc = patch_entry(addr, t.shim, orig, t.name);
         LOGI("geom hook[%s] va=0x%x src=runtime addr=0x%lx tramp=%p rc=%d",
              t.name, t.va, (unsigned long)addr, tramp, rc);
     }

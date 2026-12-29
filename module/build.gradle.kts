@@ -20,7 +20,7 @@ plugins {
 //   已发布正式版 2.9.10 (20910) < beta (29903) < 正式版 3.0.2 (30002)
 // 于是测试版能覆盖安装到正式版上，正式版发布后也能把测试版顶掉。
 // ===========================================================================
-val defaultVersionName = "3.5.1"
+val defaultVersionName = "3.5.2"
 
 fun fromEnvOrProperty(name: String): String? =
     providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
@@ -69,7 +69,9 @@ val derivedVersionCode: Int = run {
 //   失败熔断；移除自绘菜单；修复界面空转卡顿）。
 // 3.5.1 = 30501（修复 OS4/Android 17 桌面 SIGSEGV：静态符号表改默认关闭 + 可读映射校验，
 //   移除三处静态 RVA 回退；SystemUI 滑选日志读取断线重连；诊断扫描默认关闭）。
-val minVersionCode = 30501
+// 3.5.2 = 30502（native 探测 SIGSEGV/SIGBUS 故障边界、hook 健康检查/重装、无符号表形状回退解析；
+//   miuix 0.9.5-rc07 + OS4 Glass Component 界面改版）。
+val minVersionCode = 30502
 
 val versionCodeValue = fromEnvOrProperty("VERSION_CODE")?.toIntOrNull()
     ?: maxOf(derivedVersionCode, minVersionCode)
@@ -129,6 +131,7 @@ tasks.configureEach {
 android {
     namespace = "io.github.zpan2327.hyperhand"
     compileSdk = 37
+    compileSdkMinor = 2
 
     // HyperOS 4 的桌面是 Flutter（APK 内无 dex），Java 入口不会被触发，
     // 只能靠 native 库站进桌面进程（META-INF/xposed/native_init.list）。

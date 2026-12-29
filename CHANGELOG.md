@@ -2,6 +2,17 @@
 
 所有值得注意的改动都会记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [3.5.2] - 2026-12-29
+
+> versionCode 30502，可直接覆盖安装 3.5.1（30501）。**升级后请在「概览」页点右上角重启按钮，三个作用域全选**（或重启手机）。
+
+### 新增 / 优化
+- **native 探测故障边界**：`hh_safe_read` 在 `/proc/self/maps` 可读校验之外增加线程局部 `sigsetjmp` + `SIGSEGV/SIGBUS` 处理器，缺页失败（截断文件 / `MADV_DONTNEED`）不再带走桌面；范围外异常原样交还 Dart/Flutter 原有信号处理器并保留 `si_addr / ucontext`。
+- **hook 健康检查与重装**：所有 inline hook 登记到 `hook_health` 槽位，后台每 2 秒巡检 16 字节入口；补丁被还原自动 re-arm，被第三方改写只记 `foreign` 不覆盖，页面不可读记 `lost`。
+- **无符号表形状回退解析**：`libapp_launcher.so` 的 `on_motion_event_v2` 在 `.gnu_debugdata` 不可用/多候选时，改用「入口 10 条指令形状 + 第 10 条 BL 目标引用 `PlatformScene on_motion_event, ui_token:` 日志字面量」唯一候选解析（本机实测唯一命中 `0x7a442c`，与符号表一致）；仍不满足则 fail-closed。
+- **miuix 组件库升级至 0.9.5-rc07**（Compose BOM 2026.11.01，compileSdk 37.2），引入 `miuix-glass` / `miuix-material` / `miuix-icons-symbol`；移除已废弃的自研 `liquidglass` 包与仅发到 rc02 的 `miuix-icons-android`（rc07 已删除 `MiuixIcons.Regular`，混用会在运行时报 `NoClassDefFoundError`），改用自包含的 OS4 线性图标集 `HhIcons`。
+- **OS4 Glass Component 界面改版**：顶栏 `GlassTopAppBar`、悬浮底栏 `GlassNavigationBar`、玻璃卡片 `GlassCard`、玻璃对话框 `GlassDialog` / `GlassDialogButton` 与 OS4 玻璃背景，参考 SonyPods / HyperMax 的 OS4 视觉样式。
+
 ## [3.5.1] - 2026-12-28
 
 > versionCode 30501，可直接覆盖安装 3.5.0（30500）。**升级后请在「概览」页点右上角重启按钮，三个作用域全选**（或重启手机）。

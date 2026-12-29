@@ -46,7 +46,11 @@ import androidx.compose.ui.unit.IntSize
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.NumberPicker
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -110,10 +114,7 @@ fun SettingsScreen(
     val behavior = MiuixScrollBehavior(rememberTopAppBarState())
     // 顶栏的模糊背板：先铺底色再录内容（同 SonyPods BarBlurHost），静止时玻璃与背景同色无痕。
     val barBg = hyperColors.bg
-    val barBackdrop = rememberLayerBackdrop {
-        drawRect(barBg)
-        drawContent()
-    }
+    val barBackdrop = rememberLayerBackdrop(backgroundColor = barBg)
 
     // 高级参数展开态：旧版是 static，跨 Activity 重建保留；rememberSaveable 等价。
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
@@ -144,9 +145,9 @@ fun SettingsScreen(
             state = scroll,
             modifier = Modifier
                 .fillMaxSize()
-                .background(hyperColors.bg)
-                .nestedScroll(behavior.nestedScrollConnection)
-                .layerBackdrop(barBackdrop),
+                .layerBackdrop(barBackdrop)
+                .hyperGlassBackground()
+                .nestedScroll(behavior.nestedScrollConnection),
             contentPadding = PaddingValues(
                 start = hyperPagePadding(),
                 end = hyperPagePadding(),
@@ -500,35 +501,64 @@ fun SettingsScreen(
 
         // 恢复默认参数的确认框（破坏性操作，先问再做）。
         if (confirmReset) {
-            WindowDialog(
-                show = true,
-                title = stringResource(R.string.set_090),
-                summary = stringResource(R.string.set_103),
-                onDismissRequest = { confirmReset = false },
-                onDismissFinished = {},
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+            val dialogBackdrop = LocalHyperBackdrop.current
+            val onOk: () -> Unit = {
+                confirmReset = false
+                vm.resetDefaults()
+                vm.commit()
+                status = context.getString(R.string.set_099)
+            }
+            if (dialogBackdrop != null) {
+                GlassDialog(
+                    show = true,
+                    onDismissRequest = { confirmReset = false },
+                    backdrop = dialogBackdrop,
+                    title = stringResource(R.string.set_090),
+                    summary = stringResource(R.string.set_103),
                 ) {
-                    TextButton(
-                        text = stringResource(android.R.string.cancel),
-                        modifier = Modifier.weight(1f),
-                        onClick = { confirmReset = false },
-                    )
-                    TextButton(
-                        text = stringResource(android.R.string.ok),
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        onClick = {
-                            confirmReset = false
-                            vm.resetDefaults()
-                            vm.commit()
-                            status = context.getString(R.string.set_099)
-                        },
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        GlassDialogButton(
+                            onClick = { confirmReset = false },
+                            modifier = Modifier.weight(1f),
+                        ) { Text(stringResource(android.R.string.cancel)) }
+                        GlassDialogButton(
+                            onClick = onOk,
+                            modifier = Modifier.weight(1f),
+                            role = GlassDialogButtonRole.Primary,
+                        ) { Text(stringResource(android.R.string.ok)) }
+                    }
+                }
+            } else {
+                WindowDialog(
+                    show = true,
+                    title = stringResource(R.string.set_090),
+                    summary = stringResource(R.string.set_103),
+                    onDismissRequest = { confirmReset = false },
+                    onDismissFinished = {},
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        TextButton(
+                            text = stringResource(android.R.string.cancel),
+                            modifier = Modifier.weight(1f),
+                            onClick = { confirmReset = false },
+                        )
+                        TextButton(
+                            text = stringResource(android.R.string.ok),
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            onClick = onOk,
+                        )
+                    }
                 }
             }
         }
@@ -597,15 +627,8 @@ private fun NumberPickerDialog(
         mutableIntStateOf(initialIndex.coerceIn(0, last))
     }
 
-    // miuix 官方组合：OverlayDialog + NumberPicker + TextButton。
-    // 之前是自绘的 Dialog + LocalNumberPicker（glass/dialogs 里那份手写滚轮），
-    // 圆角、遮罩、滚动阻尼、选中态全要自己维护，和系统观感对不上。
-    WindowDialog(
-        show = true,
-        title = title,
-        onDismissRequest = onDismiss,
-        onDismissFinished = {},
-    ) {
+    val dialogBackdrop = LocalHyperBackdrop.current
+    val picker: @Composable () -> Unit = {
         NumberPicker(
             value = selected,
             onValueChange = { selected = it },
@@ -619,17 +642,44 @@ private fun NumberPickerDialog(
                 .padding(top = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TextButton(
-                text = stringResource(android.R.string.cancel),
-                modifier = Modifier.weight(1f),
-                onClick = onDismiss,
-            )
-            TextButton(
-                text = stringResource(android.R.string.ok),
-                modifier = Modifier.weight(1f),
-                onClick = { onConfirm(selected) },
-            )
+            if (dialogBackdrop != null) {
+                GlassDialogButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(android.R.string.cancel)) }
+                GlassDialogButton(
+                    onClick = { onConfirm(selected) },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Primary,
+                ) { Text(stringResource(android.R.string.ok)) }
+            } else {
+                TextButton(
+                    text = stringResource(android.R.string.cancel),
+                    modifier = Modifier.weight(1f),
+                    onClick = onDismiss,
+                )
+                TextButton(
+                    text = stringResource(android.R.string.ok),
+                    modifier = Modifier.weight(1f),
+                    onClick = { onConfirm(selected) },
+                )
+            }
         }
+    }
+    if (dialogBackdrop != null) {
+        GlassDialog(
+            show = true,
+            onDismissRequest = onDismiss,
+            backdrop = dialogBackdrop,
+            title = title,
+        ) { picker() }
+    } else {
+        WindowDialog(
+            show = true,
+            title = title,
+            onDismissRequest = onDismiss,
+            onDismissFinished = {},
+        ) { picker() }
     }
 }
 

@@ -1,14 +1,18 @@
 package io.github.zpan2327.hyperhand
 
 import android.content.Context
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -22,7 +26,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
 import kotlin.math.max
@@ -117,10 +124,47 @@ val LocalHyperColors = staticCompositionLocalOf<HyperColors> {
     error("HyperColors 未提供：界面需要包在 HyperTheme { } 里")
 }
 
+/** 当前页面的 LayerBackdrop：给 GlassTopAppBar / GlassDialog / GlassDropdown 等 OS4 Glass 组件采样。 */
+val LocalHyperBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
 /** 取当前主题色，写法同 MiuixTheme.colorScheme。 */
 val hyperColors: HyperColors
     @Composable @ReadOnlyComposable
     get() = LocalHyperColors.current
+
+/**
+ * OS4 风格的环境背景：柔和的纵向渐变 + 几团低饱和径向色晕。
+ * 平铺纯色无法体现玻璃材质的折射/模糊层次，这里给页面和 Glass 组件提供一点可采样的底色变化。
+ */
+@Composable
+fun Modifier.hyperGlassBackground(): Modifier {
+    val night = hyperColors.night
+    val top = if (night) Color(0xFF0E1014) else Color(0xFFF7F8FC)
+    val mid = if (night) Color(0xFF141923) else Color(0xFFEEF2F9)
+    val bottom = if (night) Color(0xFF0B0D12) else Color(0xFFE7EDF7)
+    val glowA = if (night) Color(0xFF27408B) else Color(0xFF9FC5FF)
+    val glowB = if (night) Color(0xFF0F6B63) else Color(0xFFBFE9FF)
+    val glowC = if (night) Color(0xFF3B2F7A) else Color(0xFFD9CCFF)
+    return drawBehind {
+        drawRect(Brush.verticalGradient(listOf(top, mid, bottom)))
+        val w = size.width
+        val h = size.height
+        fun glow(center: Offset, radius: Float, color: Color, alpha: Float) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(color.copy(alpha = alpha), Color.Transparent),
+                    center = center,
+                    radius = radius,
+                ),
+                radius = radius,
+                center = center,
+            )
+        }
+        glow(Offset(w * 0.86f, h * 0.10f), w * 0.95f, glowA, if (night) 0.30f else 0.42f)
+        glow(Offset(w * 0.08f, h * 0.72f), w * 1.05f, glowC, if (night) 0.22f else 0.40f)
+        glow(Offset(w * 0.92f, h * 0.92f), w * 0.90f, glowB, if (night) 0.20f else 0.32f)
+    }
+}
 
 /**
  * 尺寸 token。数值与 [Theme] 的常量逐条相同，改一处必须同改另一处（迁移期两边都要能跑）。
@@ -306,8 +350,10 @@ fun HyperTheme(
     }
 
     if (withMiuix) {
+        // 0.9.5 起用 ThemeController 驱动 MiuixTheme，Glass 组件的深浅色/材质才能同步。
+        val controller = remember { ThemeController(ColorSchemeMode.System) }
         MiuixTheme(
-            colors = if (colors.night) darkColorScheme() else lightColorScheme(),
+            controller = controller,
             content = body,
         )
     } else {

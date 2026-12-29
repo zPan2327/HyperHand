@@ -29,13 +29,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.glass.GlassCardDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -71,10 +71,7 @@ fun OverviewPage(
     val density = LocalDensity.current
     // 顶栏的模糊背板：先铺底色再录内容（同 SonyPods BarBlurHost），静止时玻璃与背景同色无痕。
     val barBg = hyperColors.bg
-    val barBackdrop = rememberLayerBackdrop {
-        drawRect(barBg)
-        drawContent()
-    }
+    val barBackdrop = rememberLayerBackdrop(backgroundColor = barBg)
 
     HyperScaffold(
         title = stringResource(R.string.main_001),
@@ -87,14 +84,15 @@ fun OverviewPage(
             state = scroll,
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(behavior.nestedScrollConnection)
-                .layerBackdrop(barBackdrop),
+                .layerBackdrop(barBackdrop)
+                .hyperGlassBackground()
+                .nestedScroll(behavior.nestedScrollConnection),
             contentPadding = PaddingValues(
                 start = 12.dp,
                 // SonyPods: contentPadding.calculateTopPadding() + 12.dp
                 top = inner.calculateTopPadding() + 12.dp,
                 end = 12.dp,
-                bottom = inner.calculateBottomPadding() + 16.dp + 96.dp,
+                bottom = inner.calculateBottomPadding() + 28.dp + 96.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -223,9 +221,10 @@ private fun StatusCard(
     modifier: Modifier = Modifier,
 ) {
     val look = statusLook(status)
-    Card(
+    GlassCard(
         modifier = modifier,
-        colors = CardDefaults.defaultColors(color = look.bg),
+        cornerRadius = 20.dp,
+        colors = GlassCardDefaults.colors(color = look.bg),
         pressFeedbackType = PressFeedbackType.Tilt,
         showIndication = true,
     ) {
@@ -272,8 +271,9 @@ private fun StatCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Card(
+    GlassCard(
         modifier = modifier.fillMaxWidth(),
+        cornerRadius = 20.dp,
         pressFeedbackType = PressFeedbackType.Tilt,
         showIndication = true,
         onClick = onClick,
@@ -305,7 +305,7 @@ private fun StatCard(
 /** 系统信息卡 —— SonyPods `InfoCard` + `InfoText` 的逐行移植。 */
 @Composable
 private fun InfoCard(state: OverviewUiState) {
-    Card {
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             InfoText(stringResource(R.string.ov_006), state.device.model)
             InfoText(stringResource(R.string.ov_007), state.device.os)

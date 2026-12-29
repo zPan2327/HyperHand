@@ -1,5 +1,7 @@
 package io.github.zpan2327.hyperhand.smartkey.ui
 
+import io.github.zpan2327.hyperhand.glass.HhIcons
+
 import io.github.zpan2327.hyperhand.glass.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -38,8 +40,6 @@ import io.github.zpan2327.hyperhand.smartkey.data.Rule
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -140,7 +140,7 @@ fun ColumnScope.EditRuleScreenContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Close,
+                        imageVector = HhIcons.Close,
                         contentDescription = stringResource(R.string.sk_086),
                         modifier = Modifier.size(12.dp),
                         tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,

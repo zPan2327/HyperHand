@@ -19,6 +19,7 @@
 // Dart 侧 Workspace._showShortcutMenu hook 命中后打开；任何 UP/CANCEL/超时/多指均关闭窗口。
 
 #include "launcher_touch_probe.h"
+#include "hook_health.h"
 #include "runtime_resolver.h"
 #include "safe_mem.h"
 
@@ -210,8 +211,8 @@ static void *make_call_trampoline(uintptr_t target, const uint32_t orig[4]) {
 }
 
 // 入口 16 字节替换为 ldr x16,#8 ; br x16 ; .quad replacement（只支持前 4 条非 PC 相对指令）。
-// 调用方已按运行时解析 + 可读性校验 + 通用形状校验通过。
-static int patch_entry(uintptr_t target, uintptr_t replacement) {
+// 调用方已按运行时解析/形状回退 + 可读性校验 + 通用形状校验通过。
+static int patch_entry(uintptr_t target, uintptr_t replacement, const uint32_t orig[4]) {
     long ps = sysconf(_SC_PAGESIZE);
     if (ps <= 0) ps = 4096;
     uintptr_t page = target & ~(uintptr_t)(ps - 1);
@@ -227,6 +228,8 @@ static int patch_entry(uintptr_t target, uintptr_t replacement) {
     };
     memcpy((void *)target, stub, 16);
     __builtin___clear_cache((char *)target, (char *)target + 16);
+    hh_hook_track(target, reinterpret_cast<const uint8_t *>(stub),
+                  reinterpret_cast<const uint8_t *>(orig), "motionV2");
     return 0;
 }
 
@@ -510,7 +513,7 @@ void launcher_touch_probe_install(uintptr_t base) {
         return;
     }
     g_origV2 = (OnMotionV2Fn)tramp;
-    int rc = patch_entry(addr, (uintptr_t)&hh_on_motion_event_v2);
+    int rc = patch_entry(addr, (uintptr_t)&hh_on_motion_event_v2, orig);
     LOGI("launcher hook[v2] rva=0x%x src=runtime addr=0x%lx tramp=%p rc=%d",
          rva, (unsigned long)addr, tramp, rc);
 }

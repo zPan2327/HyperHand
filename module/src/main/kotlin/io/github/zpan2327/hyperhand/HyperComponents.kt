@@ -60,12 +60,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.glass.GlassCardDefaults
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -119,11 +122,8 @@ fun HyperTextLabel(
 // ---------------------------------------------------------------- 卡片
 
 /**
- * miuix Card：16dp squircle 底，无内边距（行自己带 16dp）。对应 `Ui.card`。
- *
- * 用 `background(shape=)` 而不是 `clip(shape)`：原生侧卡片的裁剪是
- * `setClipToOutline(true)`，而 `Squircle.D.getOutline` 给的是**普通圆角矩形**
- * —— 也就是说「背景是超椭圆、裁剪按圆角矩形」。这里保持同样的分工。
+ * OS4 分组卡片：miuix [GlassCard]（20dp 超椭圆 + 半透明玻璃填充），
+ * 配合页面渐变背景与顶栏/底栏玻璃，形成 OS4 的 Glass Component 层次。
  */
 @Composable
 fun HyperCard(
@@ -132,9 +132,15 @@ fun HyperCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = hyperColors
-    Card(
+    val colors = if (glass) {
+        GlassCardDefaults.colors(color = c.cardGlass)
+    } else {
+        GlassCardDefaults.colors()
+    }
+    GlassCard(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.defaultColors(color = if (glass) c.cardGlass else c.card),
+        cornerRadius = 20.dp,
+        colors = colors,
         content = content,
     )
 }
@@ -349,7 +355,7 @@ fun HyperNavRow(
 
 // ---------------------------------------------------------------- 按钮
 
-/** miuix TextButton（primary）：primary 底 + onPrimary 字，16dp 圆角（对应 `Ui.primaryButton`）。 */
+/** OS4 Glass 对话框同款胶囊按钮（primary 角色）：用于重启作用域等主操作。 */
 @Composable
 fun HyperPrimaryButton(
     text: String,
@@ -357,18 +363,17 @@ fun HyperPrimaryButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    // miuix 官方 Button（primary 配色）。
-    Button(
+    GlassDialogButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        colors = ButtonDefaults.buttonColorsPrimary(),
+        role = GlassDialogButtonRole.Primary,
     ) {
         Text(text = text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
 }
 
-/** miuix TextButton（普通）：secondaryVariant 底 + onSecondaryVariant 字（对应 `Ui.secondaryButton`）。 */
+/** OS4 Glass 对话框同款胶囊按钮（普通角色）：次级操作。 */
 @Composable
 fun HyperSecondaryButton(
     text: String,
@@ -376,12 +381,11 @@ fun HyperSecondaryButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    // miuix 官方 Button（secondary 配色，灰底）。
-    Button(
+    GlassDialogButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        colors = ButtonDefaults.buttonColors(),
+        role = GlassDialogButtonRole.Normal,
     ) {
         Text(text = text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
@@ -439,15 +443,28 @@ fun HyperDropdownRow(
     enabled: Boolean = true,
     onSelect: (Int) -> Unit,
 ) {
-    // miuix 原生 OverlayDropdownPreference：锚定行下方的浮层、遮罩、勾选态、
-    // 进出场动画全部由库负责（之前是自己拼 OverlayDropdownPopup，位置与动画都要手写）。
-    OverlayDropdownPreference(
-        title = title,
-        summary = summary.orEmpty(),
-        items = options,
-        selectedIndex = selectedIndex,
-        onSelectedIndexChange = onSelect,
-        modifier = modifier,
-        enabled = enabled,
-    )
+    // OS4 Glass：miuix-glass 的下拉 preference（玻璃弹层 + 玻璃行）；没有 backdrop 时退回普通弹层。
+    val backdrop = LocalHyperBackdrop.current
+    if (backdrop != null) {
+        GlassDropdownPreference(
+            title = title,
+            summary = summary,
+            items = options,
+            selectedIndex = selectedIndex,
+            onSelectedIndexChange = onSelect,
+            backdrop = backdrop,
+            modifier = modifier,
+            enabled = enabled,
+        )
+    } else {
+        OverlayDropdownPreference(
+            title = title,
+            summary = summary.orEmpty(),
+            items = options,
+            selectedIndex = selectedIndex,
+            onSelectedIndexChange = onSelect,
+            modifier = modifier,
+            enabled = enabled,
+        )
+    }
 }

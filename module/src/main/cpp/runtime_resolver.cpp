@@ -11,6 +11,7 @@
 #define XZ_USE_CRC64 1
 #include "runtime_resolver.h"
 
+#include "shape_resolver.h"
 #include "third_party/xz/xz.h"
 
 #include <android/log.h>
@@ -178,6 +179,58 @@ static void find_zip_entries(int fd, uint64_t file_size, ZipEnt *libapp, ZipEnt 
         pos += 46u + nlen + elen + clen;
     }
     free(cd);
+}
+
+// 按名字查找任意 stored ZIP 条目（形状回退解析器读取 libapp_launcher.so 源码字节用）。
+static bool find_zip_entry_by_name(int fd, uint64_t file_size, const char *want,
+                                   ZipEnt *out) {
+    if (!want || !out || file_size < 22) return false;
+    uint64_t tail = file_size < 66000 ? file_size : 66000;
+    uint8_t *buf = (uint8_t *)malloc((size_t)tail);
+    if (!buf) return false;
+    if (!pread_all(fd, buf, (size_t)tail, file_size - tail)) { free(buf); return false; }
+    int64_t eocd = -1;
+    for (int64_t i = (int64_t)tail - 22; i >= 0; --i) {
+        if (buf[i] == 0x50 && buf[i + 1] == 0x4b && buf[i + 2] == 0x05 && buf[i + 3] == 0x06) {
+            uint16_t clen = rd16(buf + i + 20);
+            if ((uint64_t)(i + 22 + clen) <= tail) { eocd = i; break; }
+        }
+    }
+    if (eocd < 0) { free(buf); return false; }
+    uint32_t cd_size = rd32(buf + eocd + 12);
+    uint32_t cd_off = rd32(buf + eocd + 16);
+    uint32_t count = rd16(buf + eocd + 10);
+    free(buf);
+    if (cd_size == 0 || cd_size > (64u << 20)) return false;
+    uint8_t *cd = (uint8_t *)malloc(cd_size);
+    if (!cd) return false;
+    if (!pread_all(fd, cd, cd_size, cd_off)) { free(cd); return false; }
+    const size_t want_len = strlen(want);
+    size_t pos = 0;
+    for (uint32_t i = 0; i < count && pos + 46 <= cd_size; ++i) {
+        if (rd32(cd + pos) != 0x02014b50U) break;
+        uint16_t method = rd16(cd + pos + 10);
+        uint32_t csize = rd32(cd + pos + 20);
+        uint32_t usize = rd32(cd + pos + 24);
+        uint16_t nlen = rd16(cd + pos + 28);
+        uint16_t elen = rd16(cd + pos + 30);
+        uint16_t clen = rd16(cd + pos + 32);
+        uint32_t local = rd32(cd + pos + 42);
+        if (pos + 46 + nlen > cd_size) break;
+        const char *nm = (const char *)(cd + pos + 46);
+        if (nlen == want_len && memcmp(nm, want, nlen) == 0) {
+            uint64_t data_off = 0;
+            if (method == 0 && zip_local_data_off(fd, local, &data_off)) {
+                out->data_off = data_off;
+                out->size = usize ? usize : csize;
+                out->found = true;
+            }
+            break;
+        }
+        pos += 46u + nlen + elen + clen;
+    }
+    free(cd);
+    return out->found;
 }
 
 // ---- debugdata extract + xz decompress ----
@@ -420,6 +473,7 @@ static void resolve_all_once() {
     }
 
     // --- libapp_launcher.so: Rust on_motion_event_v2 (LauncherUi) ---
+    bool motion_resolved = false;
     {
         uint8_t *elf = nullptr;
         size_t elf_sz = 0;
@@ -432,17 +486,31 @@ static void resolve_all_once() {
                 if (n == 1 && cands[0].size >= 64) {
                     g_targets.motionV2Rva = cands[0].va;
                     g_targets.motionV2Size = cands[0].size;
+                    motion_resolved = true;
                     LOGI("rust resolved: on_motion_event_v2 rva=0x%x size=%u",
                          cands[0].va, cands[0].size);
                 } else {
-                    LOGW("rust on_motion_event_v2 candidates=%d -> fail-closed", n);
+                    LOGW("rust on_motion_event_v2 candidates=%d, try shape fallback", n);
                     for (int i = 0; i < n && i < 8; ++i)
                         LOGW("  candidate rva=0x%x size=%u", cands[i].va, cands[i].size);
                 }
             } else {
-                LOGW("launcher debugdata ELF has no usable symtab");
+                LOGW("launcher debugdata ELF has no usable symtab, try shape fallback");
             }
             free(elf);
+        } else {
+            LOGW("launcher debugdata unavailable, try shape fallback");
+        }
+    }
+    if (!motion_resolved) {
+        // 不依赖符号表的第二路径：入口指令形状 + 日志字面量引用校验（唯一候选才采用）。
+        uint32_t rva = hh_resolve_launcher_touch_shape();
+        if (rva) {
+            g_targets.motionV2Rva = rva;
+            g_targets.motionV2Size = 0;
+            LOGI("rust shape fallback: on_motion_event_v2 rva=0x%x", rva);
+        } else {
+            LOGW("rust on_motion_event_v2 unresolved (debugdata+shape) -> fail-closed");
         }
     }
     close(fd);
@@ -455,4 +523,31 @@ static void resolve_all_once() {
 const HhRuntimeTargets *hh_runtime_resolve_once(void) {
     pthread_once(&g_once, resolve_all_once);
     return &g_targets;
+}
+
+uint8_t *hh_read_apk_entry(const char *entry_name, size_t *out_size) {
+    if (out_size) *out_size = 0;
+    if (!entry_name || !out_size) return nullptr;
+    char apk[512] = {0};
+    if (!find_apk_path(apk, sizeof(apk))) return nullptr;
+    int fd = open(apk, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return nullptr;
+    struct stat stt;
+    if (fstat(fd, &stt) != 0) { close(fd); return nullptr; }
+    ZipEnt ent;
+    if (!find_zip_entry_by_name(fd, (uint64_t)stt.st_size, entry_name, &ent) ||
+        ent.size == 0 || ent.size > (64u << 20)) {
+        close(fd);
+        return nullptr;
+    }
+    uint8_t *buf = (uint8_t *)malloc((size_t)ent.size);
+    if (!buf) { close(fd); return nullptr; }
+    if (!pread_all(fd, buf, (size_t)ent.size, ent.data_off)) {
+        free(buf);
+        close(fd);
+        return nullptr;
+    }
+    close(fd);
+    *out_size = (size_t)ent.size;
+    return buf;
 }

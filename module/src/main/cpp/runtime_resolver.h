@@ -6,6 +6,7 @@
 #ifndef HH_RUNTIME_RESOLVER_H
 #define HH_RUNTIME_RESOLVER_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 struct HhRuntimeTargets {
@@ -23,5 +24,9 @@ struct HhRuntimeTargets {
 // 线程安全（内部 pthread_once）：解析一次，失败结果也会缓存。
 // 可在任意线程首次调用（会读 APK / 解压，耗时约百毫秒级）。
 const HhRuntimeTargets *hh_runtime_resolve_once(void);
+
+// 读取本进程 base.apk 中 stored 的 lib 条目到堆缓冲区（调用方 free）。
+// 失败返回 nullptr；供形状回退解析器（shape_resolver.cpp）复用。
+uint8_t *hh_read_apk_entry(const char *entry_name, size_t *out_size);
 
 #endif

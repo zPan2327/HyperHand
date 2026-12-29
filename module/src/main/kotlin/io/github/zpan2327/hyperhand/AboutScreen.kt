@@ -56,13 +56,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurBlendMode
 import top.yukonga.miuix.kmp.blur.BlurDefaults
-import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.blur.textureBlur
 import androidx.compose.ui.res.stringResource
@@ -125,10 +125,7 @@ fun AboutScreen(
     // 这样字形里是背景的模糊纹理，不是纯色。之前那版 CPU 取色已移除。
     val surface = colors.bg
     val backdrop = if (isRuntimeShaderSupported()) {
-        rememberLayerBackdrop {
-            drawRect(surface)
-            drawContent()
-        }
+        rememberLayerBackdrop(backgroundColor = surface)
     } else {
         null
     }
@@ -225,7 +222,7 @@ fun AboutScreen(
 
                                 Spacer(Modifier.height(12.dp))
 
-                                Card(modifier = Modifier.fillMaxWidth()) {
+                                GlassCard(modifier = Modifier.fillMaxWidth()) {
                                     ArrowPreference(
                                         title = stringResource(R.string.about_003),
                                         summary = stringResource(R.string.about_004),
@@ -371,7 +368,7 @@ private fun EndText(text: String) {
  */
 @Composable
 private fun DeveloperCard(onClick: () -> Unit) {
-    Card(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
     ) {

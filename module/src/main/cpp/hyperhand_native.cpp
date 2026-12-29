@@ -16,6 +16,7 @@
 #include <time.h>
 #include <link.h>
 #include <elf.h>
+#include "hook_health.h"
 #include "libapp_probe.h"
 #include "launcher_touch_probe.h"
 
@@ -148,6 +149,12 @@ static void *sampler(void * /*arg*/) {
         snprintf(tag, sizeof(tag), "t+%ds", d);
         dump_layout(tag);
         dump_maps(tag);
+    }
+    // 初始探测结束后转为 hook 健康巡检：桌面运行时/其他模块可能还原代码页，
+    // 发现补丁丢失时重新写回（第三方改写只记一次 foreign，不覆盖）。
+    for (;;) {
+        sleep(2);
+        if (hh_hook_count() > 0) hh_hooks_check_health();
     }
     return nullptr;
 }

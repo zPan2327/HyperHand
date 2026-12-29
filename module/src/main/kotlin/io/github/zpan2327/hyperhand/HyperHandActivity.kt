@@ -181,10 +181,7 @@ private fun HyperHandApp(
     val context = LocalContext.current
     // 与 SonyPods BarBlurHost 一致：录制层先铺底色再录内容。空白处是纯底色而不是透明，
     // 玻璃合成后与页面背景完全同色 —— 否则条体/胶囊静止时比背景深 1 级，交界出一道淡痕。
-    val backdrop = rememberLayerBackdrop {
-        drawRect(colors.bg)
-        drawContent()
-    }
+    val backdrop = rememberLayerBackdrop(backgroundColor = colors.bg)
     val pagerState = rememberPagerState(initialPage = startPage.coerceIn(0, 2), pageCount = { 3 })
     // 底栏选中态的唯一来源。
     //
@@ -222,7 +219,7 @@ private fun HyperHandApp(
         maxOf(WindowInsets.systemBars.getBottom(this), WindowInsets.systemGestures.getBottom(this))
     }
 
-    Box(Modifier.fillMaxSize().background(colors.bg)) {
+    Box(Modifier.fillMaxSize().hyperGlassBackground()) {
         HyperPager(
             state = pagerState,
             // 整块 pager 内容被录进 backdrop，玻璃从这里面取样。
@@ -310,6 +307,7 @@ private fun HyperHandApp(
     if (confirmRestart) {
         RestartConfirmDialog(
             onDismiss = { confirmRestart = false },
+            backdrop = backdrop,
             onConfirm = { picked ->
                 confirmRestart = false
                 scope.launch {

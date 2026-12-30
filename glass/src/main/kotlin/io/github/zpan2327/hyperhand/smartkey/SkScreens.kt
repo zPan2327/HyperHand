@@ -244,9 +244,10 @@ fun SkAppPickerScreen(
         // 否则转场或停稳时都会透出栈中下一层页面。
         Box(Modifier.fillMaxSize().hyperSkBackground()) {
             AppPickerScreen(
-                selected = selectedSet,
-                onToggle = { pkg ->
-                    selected = if (pkg in selectedSet) {
+            selected = selectedSet,
+            onToggle = { pkg ->
+                haptics.tick()
+                selected = if (pkg in selectedSet) {
                         ArrayList(selected.filter { it != pkg })
                     } else {
                         ArrayList(selected + pkg)

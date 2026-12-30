@@ -20,7 +20,7 @@ plugins {
 //   已发布正式版 2.9.10 (20910) < beta (29903) < 正式版 3.0.2 (30002)
 // 于是测试版能覆盖安装到正式版上，正式版发布后也能把测试版顶掉。
 // ===========================================================================
-val defaultVersionName = "3.5.5"
+val defaultVersionName = "3.6.0"
 
 fun fromEnvOrProperty(name: String): String? =
     providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
@@ -77,7 +77,10 @@ val derivedVersionCode: Int = run {
 // 3.5.5 = 30505（主题页新增预测性返回开关；引用页/按键映射全部并入 NavDisplay 统一转场；
 //   概览右上角改用 miuix GlassIconButton；返回键从设置/关于回概览；设置页仅保留红色恢复默认；
 //   修复浅色模式玻璃页卡片不可见、编辑页拦截预测性返回、切换开关时重建页面抖动）。
-val minVersionCode = 30505
+// 3.6.0 = 30600（震动补全：页面触顶/触底 rebound、菜单/对话框/数字滚轮/关于页可点击项、
+//   概览统计卡与底栏；概览统计卡锚点跳转设置分区；主题页按样板重做：浅色/深色预览卡、
+//   跟随系统、导航/悬浮底栏、预测性返回手势、横移返回手势；修复关于页顶栏模糊）。
+val minVersionCode = 30600
 
 val versionCodeValue = fromEnvOrProperty("VERSION_CODE")?.toIntOrNull()
     ?: maxOf(derivedVersionCode, minVersionCode)

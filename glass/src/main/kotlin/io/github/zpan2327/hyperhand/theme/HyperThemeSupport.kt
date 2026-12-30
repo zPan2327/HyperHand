@@ -37,6 +37,7 @@ object ThemePrefs {
     private const val K_COLOR_MODE = "color_mode"
     private const val K_NAV_STYLE = "nav_style"
     private const val K_PREDICTIVE_BACK = "predictive_back"
+    private const val K_SWIPE_BACK = "swipe_back"
 
     /** 浅色模式：强制浅色 + 纯色背景。 */
     const val COLOR_LIGHT = 0
@@ -85,6 +86,18 @@ object ThemePrefs {
 
     fun setPredictiveBack(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(K_PREDICTIVE_BACK, enabled).apply()
+    }
+
+    /**
+     * 横移返回手势（从屏幕边缘向内横滑返回上一页）：控制 NavDisplay 的
+     * `swipeDismiss`。默认开启；关闭后二级页面不再响应应用内的边缘横移返回，
+     * 系统返回键 / 预测性返回不受影响。
+     */
+    fun swipeBack(context: Context): Boolean =
+        prefs(context).getBoolean(K_SWIPE_BACK, true)
+
+    fun setSwipeBack(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(K_SWIPE_BACK, enabled).apply()
     }
 
     /** 流光溢彩跟随系统深浅色；浅色 / 深色强制覆盖。 */

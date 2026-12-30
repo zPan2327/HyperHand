@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zpan2327.hyperhand.theme.rememberScrollEdgeHaptic
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
@@ -62,11 +63,12 @@ fun OverviewPage(
     state: OverviewUiState,
     statusInsetPx: Int,
     bottomInsetPx: Int,
-    onOpenSettings: () -> Unit,
+    onOpenSettings: (SettingsSection) -> Unit,
     onRestartScopes: ((Set<String>) -> Unit)? = null,
 ) {
     val scroll = rememberLazyListState()
     val behavior = MiuixScrollBehavior(rememberTopAppBarState())
+    val edgeHaptic = rememberScrollEdgeHaptic()
     // 顶栏的模糊背板：先铺底色再录内容（同 SonyPods BarBlurHost），静止时玻璃与背景同色无痕。
     val barBg = hyperColors.bg
     val barBackdrop = rememberLayerBackdrop(backgroundColor = barBg)
@@ -125,7 +127,8 @@ fun OverviewPage(
                 .fillMaxSize()
                 .layerBackdrop(barBackdrop)
                 .hyperGlassBackground()
-                .nestedScroll(behavior.nestedScrollConnection),
+                .nestedScroll(behavior.nestedScrollConnection)
+                .then(edgeHaptic),
             contentPadding = PaddingValues(
                 start = 12.dp,
                 // SonyPods: contentPadding.calculateTopPadding() + 12.dp
@@ -151,8 +154,9 @@ fun OverviewPage(
 @Composable
 private fun StatusGrid(
     state: OverviewUiState,
-    onOpenSettings: () -> Unit,
+    onOpenSettings: (SettingsSection) -> Unit,
 ) {
+    val haptics = rememberHyperHaptics()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= 600.dp) {
             Row(
@@ -165,13 +169,19 @@ private fun StatusGrid(
                     title = stringResource(R.string.ov_001),
                     value = stringResource(if (state.enabled) R.string.ov_003 else R.string.ov_004),
                     modifier = Modifier.weight(1f).height(112.dp),
-                    onClick = onOpenSettings,
+                    onClick = {
+                        haptics.tick()
+                        onOpenSettings(SettingsSection.HAND)
+                    },
                 )
                 StatCard(
                     title = stringResource(R.string.ov_002),
                     value = stringResource(if (state.slideEnabled) R.string.ov_003 else R.string.ov_004),
                     modifier = Modifier.weight(1f).height(112.dp),
-                    onClick = onOpenSettings,
+                    onClick = {
+                        haptics.tick()
+                        onOpenSettings(SettingsSection.SLIDE)
+                    },
                 )
             }
         } else {
@@ -189,13 +199,19 @@ private fun StatusGrid(
                         title = stringResource(R.string.ov_001),
                         value = stringResource(if (state.enabled) R.string.ov_003 else R.string.ov_004),
                         modifier = Modifier.weight(1f),
-                        onClick = onOpenSettings,
+                        onClick = {
+                            haptics.tick()
+                            onOpenSettings(SettingsSection.HAND)
+                        },
                     )
                     StatCard(
                         title = stringResource(R.string.ov_002),
                         value = stringResource(if (state.slideEnabled) R.string.ov_003 else R.string.ov_004),
                         modifier = Modifier.weight(1f),
-                        onClick = onOpenSettings,
+                        onClick = {
+                            haptics.tick()
+                            onOpenSettings(SettingsSection.SLIDE)
+                        },
                     )
                 }
             }

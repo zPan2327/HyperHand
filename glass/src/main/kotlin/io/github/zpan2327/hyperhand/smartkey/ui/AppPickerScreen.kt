@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.zpan2327.hyperhand.smartkey.data.AppCatalog
 import io.github.zpan2327.hyperhand.smartkey.data.AppEntry
+import io.github.zpan2327.hyperhand.theme.rememberScrollEdgeHaptic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -81,6 +82,7 @@ fun AppPickerScreen(
     val expanded = remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val pullState = rememberPullToRefreshState()
+    val edgeHaptic = rememberScrollEdgeHaptic()
 
     // 「更换应用」时把进来那一刻的选中项定格，避免勾选/取消时行在手指下跳走。
     val pinned = remember { if (pinSelected) selected.toSet() else emptySet() }
@@ -181,7 +183,8 @@ fun AppPickerScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .then(edgeHaptic),
                     // 卡片与屏幕边缘保持 16dp；上下 8dp 与其它页面一致。
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),

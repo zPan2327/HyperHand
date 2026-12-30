@@ -69,6 +69,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import io.github.zpan2327.hyperhand.theme.rememberScrollEdgeHaptic
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -130,6 +131,11 @@ fun AboutScreen(
         null
     }
     val blendColors = remember(colors.night) { aboutBlendColors(colors.night) }
+    // 顶栏模糊背板：与概览页 / 设置页一致，滚动后玻璃顶栏采样这里录下的卡片内容。
+    // 未滚动时 GlassTopAppBar 的 progressiveBlur ramp 为 0，所以顶部保持无顶栏效果。
+    val barBackdrop = rememberLayerBackdrop(backgroundColor = surface)
+    val edgeHaptic = rememberScrollEdgeHaptic()
+    val haptics = rememberHyperHaptics()
 
 
     // ---------------------------------------------------------------- SonyPods 的滚动模型
@@ -182,6 +188,7 @@ fun AboutScreen(
             collapse = if (collapsed) 1f else 0f,
             plain = true,
             containerColor = Color.Transparent,
+            backdrop = barBackdrop,
             scrollBehavior = behavior,
         ) { inner ->
             val contentTop = inner.calculateTopPadding()
@@ -192,7 +199,9 @@ fun AboutScreen(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
-                        .nestedScroll(behavior.nestedScrollConnection),
+                        .layerBackdrop(barBackdrop)
+                        .nestedScroll(behavior.nestedScrollConnection)
+                        .then(edgeHaptic),
                     contentPadding = PaddingValues(top = contentTop, start = 16.dp, end = 16.dp),
                 ) {
                     item(key = LOGO_SPACER_KEY) {
@@ -217,7 +226,10 @@ fun AboutScreen(
                                 )
 
                                 DeveloperCard(
-                                    onClick = { openUrl(context, AboutLinks.AUTHOR) },
+                                    onClick = {
+                                        haptics.tick()
+                                        openUrl(context, AboutLinks.AUTHOR)
+                                    },
                                 )
 
                                 Spacer(Modifier.height(12.dp))
@@ -227,24 +239,36 @@ fun AboutScreen(
                                         title = stringResource(R.string.about_003),
                                         summary = stringResource(R.string.about_004),
                                         endActions = { EndText("GitHub") },
-                                        onClick = { openUrl(context, AboutLinks.REPO) },
+                                        onClick = {
+                                            haptics.tick()
+                                            openUrl(context, AboutLinks.REPO)
+                                        },
                                     )
                                     ArrowPreference(
                                         title = stringResource(R.string.about_005),
                                         summary = stringResource(R.string.about_006),
-                                        onClick = onOpenCredits,
+                                        onClick = {
+                                            haptics.tick()
+                                            onOpenCredits()
+                                        },
                                     )
                                     ArrowPreference(
                                         title = stringResource(R.string.about_008),
                                         summary = stringResource(R.string.about_009),
                                         endActions = { EndText("GitHub") },
-                                        onClick = { openUrl(context, usageUrl) },
+                                        onClick = {
+                                            haptics.tick()
+                                            openUrl(context, usageUrl)
+                                        },
                                     )
                                     ArrowPreference(
                                         title = stringResource(R.string.about_011),
                                         summary = stringResource(R.string.about_license_link),
                                         endActions = { EndText("GitHub") },
-                                        onClick = { openUrl(context, AboutLinks.LICENSE) },
+                                        onClick = {
+                                            haptics.tick()
+                                            openUrl(context, AboutLinks.LICENSE)
+                                        },
                                     )
                                 }
 

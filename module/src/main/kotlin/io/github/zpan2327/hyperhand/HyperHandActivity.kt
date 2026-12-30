@@ -81,6 +81,7 @@ import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
+import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 
@@ -227,6 +228,15 @@ class HyperHandActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         actionBar?.hide()
+        // 窗口背景与当前主题底色保持一致：重建 Activity（如切换预测性返回）时首帧不闪白/闪黑。
+        val bgNight = ThemePrefs.isNight(this)
+        val bgColor = when {
+            ThemePrefs.colorMode(this) == ThemePrefs.COLOR_AURORA ->
+                if (bgNight) 0xFF0E1014.toInt() else 0xFFF7F8FC.toInt()
+            bgNight -> 0xFF000000.toInt()
+            else -> 0xFFF7F7F7.toInt()
+        }
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bgColor))
         // 所有二级页面都走 Activity 内的 Miuix NavDisplay 转场，不再需要系统窗口动画；
         // 关掉 Activity 转场后，主题页切换预测性返回时的原地重建也不会出现窗口缩放/淡入的“抖动”。
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -261,13 +271,15 @@ class HyperHandActivity : ComponentActivity() {
         }
 
         setContent {
-            HyperTheme {
-                HyperHandApp(
-                    backStack = backStack,
-                    overviewVm = overviewVm,
-                    settingsVm = settingsVm,
-                    startPage = intent?.getIntExtra("page", 0) ?: 0,
-                )
+            io.github.zpan2327.hyperhand.smartkey.ui.ProvideSkHaptics {
+                HyperTheme {
+                    HyperHandApp(
+                        backStack = backStack,
+                        overviewVm = overviewVm,
+                        settingsVm = settingsVm,
+                        startPage = intent?.getIntExtra("page", 0) ?: 0,
+                    )
+                }
             }
         }
     }
@@ -347,6 +359,9 @@ private fun HyperHandApp(
         if (clickTarget != null && pagerState.settledPage == clickTarget) clickTarget = null
     }
     val scope = rememberCoroutineScope()
+    val haptics = rememberHyperHaptics()
+    // 概览页统计卡 → 设置页对应分区锚点（消费后清空，允许再次点击同一张卡）。
+    var settingsTarget by remember { mutableStateOf<SettingsSection?>(null) }
     // 主界面停在设置页 / 关于页时，系统返回先回到概览页，而不是直接退出桌面。
     // 二级页面（栈深 > 1）的返回由 NavDisplay 自己处理（含预测性返回手势）。
     BackHandler(enabled = backStack.size <= 1 && pagerState.currentPage != 0) {
@@ -373,6 +388,12 @@ private fun HyperHandApp(
     // NavDisplayEffects 圆角裁切，进入、退出、预测性返回动画完全一致。
     val popRoute: () -> Unit = {
         if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+    }
+    // 二级页面横移返回手势：按主题页「横移返回手势」开关决定是否启用 NavDisplay 的 swipe-dismiss。
+    val swipeDismiss = if (themeState.swipeBack) {
+        NavSwipeDirection.LeftToRight
+    } else {
+        NavSwipeDirection.None
     }
 
     // 外层透明 Scaffold：提供根级 MiuixPopupHost，页面里的 GlassDialog 渲染在悬浮底栏之上，
@@ -409,7 +430,8 @@ private fun HyperHandApp(
                                 ),
                                 statusInsetPx = statusPx,
                                 bottomInsetPx = bottomPx,
-                                onOpenSettings = {
+                                onOpenSettings = { target ->
+                                    settingsTarget = target
                                     scope.launch { pagerState.animateScrollToPage(1, animationSpec = PageSnapSpec) }
                                 },
                                 onRestartScopes = restartScopes,
@@ -422,6 +444,8 @@ private fun HyperHandApp(
                                 bottomInsetPx = bottomPx,
                                 onOpenKeyMapping = { backStack.add(RouteSkHome) },
                                 onOpenTheme = { backStack.add(RouteTheme) },
+                                scrollTarget = settingsTarget,
+                                onScrollTargetConsumed = { settingsTarget = null },
                             )
 
                             else -> AboutScreen(
@@ -439,6 +463,7 @@ private fun HyperHandApp(
                             items = rememberHyperIosNavItems(),
                             selectedIndex = navIndex,
                             onItemClick = { target ->
+                                haptics.tick()
                                 clickTarget = target
                                 navIndex = target
                                 scope.launch {
@@ -461,6 +486,7 @@ private fun HyperHandApp(
                             selectedIndex = navIndex,
                             onItemClick = { target ->
                                 // 先落选中态、再动页面：跨页跳转时指示器一步到位，不经过中间页。
+                                haptics.tick()
                                 clickTarget = target
                                 navIndex = target
                                 scope.launch {
@@ -482,13 +508,13 @@ private fun HyperHandApp(
                     }
                 }
             }
-            entry<RouteTheme> {
+            entry<RouteTheme>(swipeDismiss = swipeDismiss) {
                 ThemeScreen(onBack = popRoute)
             }
-            entry<RouteCredits> {
+            entry<RouteCredits>(swipeDismiss = swipeDismiss) {
                 CreditsScreen(onBack = popRoute)
             }
-            entry<RouteSkHome> {
+            entry<RouteSkHome>(swipeDismiss = swipeDismiss) {
                 SkHomeScreen(
                     session = skSession,
                     onBack = popRoute,
@@ -496,10 +522,10 @@ private fun HyperHandApp(
                     onOpenEdit = { ruleId -> backStack.add(RouteSkEdit(nextEditToken(), ruleId)) },
                 )
             }
-            entry<RouteSkStatus> {
+            entry<RouteSkStatus>(swipeDismiss = swipeDismiss) {
                 SkStatusScreen(session = skSession, onBack = popRoute)
             }
-            entry<RouteSkEdit> { route ->
+            entry<RouteSkEdit>(swipeDismiss = swipeDismiss) { route ->
                 SkEditRuleScreen(
                     session = skSession,
                     editToken = route.token,
@@ -525,7 +551,7 @@ private fun HyperHandApp(
                     },
                 )
             }
-            entry<RouteSkCondition> { route ->
+            entry<RouteSkCondition>(swipeDismiss = swipeDismiss) { route ->
                 SkConditionPickerScreen(
                     onBack = popRoute,
                     onPick = { type ->
@@ -546,7 +572,7 @@ private fun HyperHandApp(
                     },
                 )
             }
-            entry<RouteSkAppPicker> { route ->
+            entry<RouteSkAppPicker>(swipeDismiss = swipeDismiss) { route ->
                 SkAppPickerScreen(
                     initialSelected = route.selected,
                     pinSelected = route.pinSelected,

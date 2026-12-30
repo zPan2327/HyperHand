@@ -331,8 +331,15 @@
     <string name="theme_nav_default">Default</string>
     <string name="theme_nav_default_summary">OS4 Glass navigation bar</string>
     <string name="section_gesture">Back gesture</string>
-    <string name="row_predictive_back">Predictive back</string>
-    <string name="row_predictive_back_summary">Preview the previous page during the back gesture and complete it on release</string>
+    <string name="section_nav">Navigation</string>
+    <string name="theme_preview_light">Light</string>
+    <string name="theme_preview_dark">Dark</string>
+    <string name="row_follow_system">Follow system</string>
+    <string name="row_floating_navbar">Floating navigation bar</string>
+    <string name="row_predictive_back">Predictive back gesture</string>
+    <string name="row_predictive_back_summary">Enable support for predictive back gestures</string>
+    <string name="row_swipe_back">Swipe back gesture</string>
+    <string name="row_swipe_back_summary">Swipe from the screen edge to go back</string>
     <string name="restart_scope_home_summary">Restart the launcher only</string>
     <string name="restart_scope_home">System launcher</string>
     <string name="restart_scope_sysui_summary">Restart System UI only</string>

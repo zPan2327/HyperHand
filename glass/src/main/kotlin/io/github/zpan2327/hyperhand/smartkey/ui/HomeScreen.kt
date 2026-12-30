@@ -38,6 +38,7 @@ import io.github.zpan2327.hyperhand.smartkey.data.Rule
 import io.github.zpan2327.hyperhand.smartkey.data.RuleRepository
 import io.github.zpan2327.hyperhand.theme.LocalSkBackdrop
 import io.github.zpan2327.hyperhand.theme.hyperSkBackground
+import io.github.zpan2327.hyperhand.theme.rememberScrollEdgeHaptic
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -321,6 +322,7 @@ internal fun SmartKeyScaffoldContent(
     val viewportPx = remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val backdrop = LocalSkBackdrop.current
+    val edgeHaptic = rememberScrollEdgeHaptic()
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -332,6 +334,7 @@ internal fun SmartKeyScaffoldContent(
                 .fillMaxSize()
                 .padding(padding)
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .then(edgeHaptic)
                 // 放在 verticalScroll 之前才是「视口高度」；放在后面量到的是内容高度。
                 .onSizeChanged { if (it.height > 0) viewportPx.intValue = it.height }
                 .verticalScroll(rememberScrollState())

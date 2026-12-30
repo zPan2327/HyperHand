@@ -132,6 +132,7 @@ fun HyperGlassMenuButton(
     val menu = rememberGlassMenuState()
     val dismiss = remember(menu) { menu::dismiss }
     val backdrop = LocalHyperBackdrop.current
+    val haptics = rememberHyperHaptics()
     GlassMenuLayer(menu) {
         GlassTransformPopup(
             show = menu.isOpen,
@@ -144,7 +145,10 @@ fun HyperGlassMenuButton(
         ) { content(dismiss) }
     }
     GlassIconButton(
-        onClick = { if (menu.isOpen) menu.dismiss() else menu.open() },
+        onClick = {
+            haptics.click()
+            if (menu.isOpen) menu.dismiss() else menu.open()
+        },
         modifier = modifier.glassPopupAnchor(
             anchor = anchor,
             cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
@@ -163,5 +167,12 @@ fun HyperGlassMenuButton(
 /** 标准玻璃菜单项（与 KernelSU 重启菜单同款：默认内边距 / 高度 / 字号）。 */
 @Composable
 fun HyperGlassMenuItem(text: String, onClick: () -> Unit) {
-    GlassPopupItem(text = text, onClick = onClick)
+    val haptics = rememberHyperHaptics()
+    GlassPopupItem(
+        text = text,
+        onClick = {
+            haptics.tick()
+            onClick()
+        },
+    )
 }

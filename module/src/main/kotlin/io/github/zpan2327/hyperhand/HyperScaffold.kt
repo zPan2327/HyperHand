@@ -60,6 +60,7 @@ fun HyperScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val barBackdrop = backdrop ?: LocalHyperBackdrop.current
+    val haptics = rememberHyperHaptics()
     val t = collapse.coerceIn(0f, 1f)
     // plain（关于页）：整屏渐变自带颜色，条体要等滚到底才化开，否则会切出一条硬边。
     val solid = if (plain) ((t - 0.86f) / 0.14f).coerceIn(0f, 1f) else 1f
@@ -70,7 +71,10 @@ fun HyperScaffold(
             customActions()
         } else if (actionIcon >= 0 && onAction != null) {
             GlassIconButton(
-                onClick = onAction,
+                onClick = {
+                    haptics.click()
+                    onAction()
+                },
                 modifier = actionModifier.padding(end = 4.dp),
             ) {
                 HyperIcon(
@@ -84,7 +88,10 @@ fun HyperScaffold(
     val navigationIcon: @Composable () -> Unit = {
         if (onBack != null) {
             GlassIconButton(
-                onClick = onBack,
+                onClick = {
+                    haptics.click()
+                    onBack()
+                },
                 modifier = Modifier.padding(start = 4.dp),
             ) {
                 Icon(

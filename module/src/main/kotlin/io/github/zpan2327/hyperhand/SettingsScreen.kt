@@ -60,6 +60,7 @@ import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import io.github.zpan2327.hyperhand.smartkey.data.RuleRepository
+import io.github.zpan2327.hyperhand.theme.rememberScrollEdgeHaptic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,6 +98,16 @@ private val CARD_RESIZE: FiniteAnimationSpec<IntSize> =
  * 最后一条是迁移的主要收益：旧版要在 12 个位置分别 `setEnabled`，漏一处就会出现
  * 「开关关了、依赖它的行还能点」；现在是状态的纯函数，不可能不同步。
  */
+/**
+ * 概览页统计卡可一键锚定的设置分区（LazyColumn item 下标）。
+ * - HAND：单手模式增强（item 1）
+ * - SLIDE：快捷菜单滑选（item 2）
+ */
+enum class SettingsSection(val itemIndex: Int) {
+    HAND(1),
+    SLIDE(2),
+}
+
 @Composable
 fun SettingsScreen(
     values: SettingsValues,
@@ -105,11 +116,22 @@ fun SettingsScreen(
     bottomInsetPx: Int,
     onOpenKeyMapping: () -> Unit,
     onOpenTheme: () -> Unit,
+    scrollTarget: SettingsSection? = null,
+    onScrollTargetConsumed: () -> Unit = {},
 ) {
     val scroll = rememberLazyListState()
     val density = LocalDensity.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val haptics = rememberHyperHaptics()
+    val edgeHaptic = rememberScrollEdgeHaptic()
+
+    // 概览页点「单手模式增强 / 快捷菜单滑选」后直接锚定到对应分区顶部。
+    LaunchedEffect(scrollTarget) {
+        val target = scrollTarget ?: return@LaunchedEffect
+        scroll.scrollToItem(target.itemIndex)
+        onScrollTargetConsumed()
+    }
 
     // MIUIX 的折叠行为：页面把手势接到顶栏的 nestedScrollConnection 上。
     val behavior = MiuixScrollBehavior(rememberTopAppBarState())
@@ -147,7 +169,8 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .layerBackdrop(barBackdrop)
                 .hyperGlassBackground()
-                .nestedScroll(behavior.nestedScrollConnection),
+                .nestedScroll(behavior.nestedScrollConnection)
+                .then(edgeHaptic),
             contentPadding = PaddingValues(
                 start = hyperPagePadding(),
                 end = hyperPagePadding(),
@@ -503,6 +526,7 @@ fun SettingsScreen(
         // 需要组件留在树上播完，之前在 `if (confirmReset)` 里会直接卸载导致动画断掉。
         val dialogBackdrop = LocalHyperBackdrop.current
         val onOk: () -> Unit = {
+            haptics.clickPrimary()
             confirmReset = false
             vm.resetDefaults()
             vm.commit()
@@ -523,7 +547,10 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     GlassDialogButton(
-                        onClick = { confirmReset = false },
+                        onClick = {
+                            haptics.tick()
+                            confirmReset = false
+                        },
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(android.R.string.cancel)) }
                     GlassDialogButton(
@@ -550,7 +577,10 @@ fun SettingsScreen(
                     TextButton(
                         text = stringResource(android.R.string.cancel),
                         modifier = Modifier.weight(1f),
-                        onClick = { confirmReset = false },
+                        onClick = {
+                            haptics.tick()
+                            confirmReset = false
+                        },
                     )
                     TextButton(
                         text = stringResource(android.R.string.ok),
@@ -623,6 +653,7 @@ private fun NumberPickerDialog(
     onConfirm: (Int) -> Unit,
 ) {
     val last = (labels.size - 1).coerceAtLeast(0)
+    val haptics = rememberHyperHaptics()
     var selected by remember {
         mutableIntStateOf(initialIndex.coerceIn(0, last))
     }
@@ -648,11 +679,17 @@ private fun NumberPickerDialog(
         ) {
             if (dialogBackdrop != null) {
                 GlassDialogButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        haptics.tick()
+                        onDismiss()
+                    },
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(android.R.string.cancel)) }
                 GlassDialogButton(
-                    onClick = { onConfirm(selected) },
+                    onClick = {
+                        haptics.clickPrimary()
+                        onConfirm(selected)
+                    },
                     modifier = Modifier.weight(1f),
                     role = GlassDialogButtonRole.Primary,
                 ) { Text(stringResource(android.R.string.ok)) }
@@ -660,12 +697,18 @@ private fun NumberPickerDialog(
                 TextButton(
                     text = stringResource(android.R.string.cancel),
                     modifier = Modifier.weight(1f),
-                    onClick = onDismiss,
+                    onClick = {
+                        haptics.tick()
+                        onDismiss()
+                    },
                 )
                 TextButton(
                     text = stringResource(android.R.string.ok),
                     modifier = Modifier.weight(1f),
-                    onClick = { onConfirm(selected) },
+                    onClick = {
+                        haptics.clickPrimary()
+                        onConfirm(selected)
+                    },
                 )
             }
         }

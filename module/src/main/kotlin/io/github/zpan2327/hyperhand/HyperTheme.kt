@@ -13,6 +13,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -134,11 +137,12 @@ val LocalHyperColors = staticCompositionLocalOf<HyperColors> {
 /** 当前页面的 LayerBackdrop：给 GlassTopAppBar / GlassDialog / GlassDropdown 等 OS4 Glass 组件采样。 */
 val LocalHyperBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
-/** 当前主题状态：颜色模式（[ThemePrefs.COLOR_*]）、导航样式与预测性返回开关。 */
+/** 当前主题状态：颜色模式（[ThemePrefs.COLOR_*]）、导航样式、预测性返回与横移返回开关。 */
 data class HyperThemeState(
     val colorMode: Int = ThemePrefs.COLOR_SYSTEM,
     val navStyle: Int = ThemePrefs.NAV_DEFAULT,
     val predictiveBack: Boolean = true,
+    val swipeBack: Boolean = true,
 )
 
 /** 主题切换回调：写入 [ThemePrefs] 并立即驱动整个界面重组。 */
@@ -146,7 +150,22 @@ data class HyperThemeCallbacks(
     val setColorMode: (Int) -> Unit,
     val setNavStyle: (Int) -> Unit,
     val setPredictiveBack: (Boolean) -> Unit,
+    val setSwipeBack: (Boolean) -> Unit,
 )
+
+/**
+ * 把 Compose / miuix 组件内部的触感反馈（如 [top.yukonga.miuix.kmp.basic.NumberPicker] 的
+ * 逐项滚动、下拉展开）统一映射到澎湃 OS 触感引擎，替代系统默认的 `View.performHapticFeedback`。
+ */
+private class HyperHapticFeedback(private val haptics: Haptics) : HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+        when (hapticFeedbackType) {
+            HapticFeedbackType.LongPress -> haptics.click()
+            HapticFeedbackType.TextHandleMove -> haptics.step()
+            else -> haptics.tick()
+        }
+    }
+}
 
 /**
  * 危险操作文字色（恢复默认参数等）—— 取 SonyPods 的警示红 `Color(0xFFFF5A52)`，
@@ -360,10 +379,12 @@ fun HyperTheme(
     var colorMode by remember { mutableIntStateOf(ThemePrefs.colorMode(context)) }
     var navStyle by remember { mutableIntStateOf(ThemePrefs.navStyle(context)) }
     var predictiveBack by remember { mutableStateOf(ThemePrefs.predictiveBack(context)) }
+    var swipeBack by remember { mutableStateOf(ThemePrefs.swipeBack(context)) }
     val night = remember(configuration.uiMode, colorMode) {
         ThemePrefs.isNight(context, colorMode)
     }
     val colors = remember(night) { hyperColors(context, night) }
+    val hapticFeedback = remember(context) { HyperHapticFeedback(Haptics.get(context)) }
     val callbacks = remember(context) {
         HyperThemeCallbacks(
             setColorMode = { mode ->
@@ -378,14 +399,19 @@ fun HyperTheme(
                 ThemePrefs.setPredictiveBack(context, enabled)
                 predictiveBack = enabled
             },
+            setSwipeBack = { enabled ->
+                ThemePrefs.setSwipeBack(context, enabled)
+                swipeBack = enabled
+            },
         )
     }
 
     val body: @Composable () -> Unit = {
         CompositionLocalProvider(
             LocalHyperColors provides colors,
-            LocalHyperThemeState provides HyperThemeState(colorMode, navStyle, predictiveBack),
+            LocalHyperThemeState provides HyperThemeState(colorMode, navStyle, predictiveBack, swipeBack),
             LocalHyperThemeCallbacks provides callbacks,
+            LocalHapticFeedback provides hapticFeedback,
             // :glass 模块的按键映射 / 引用页读取同一份颜色模式来绘制纯色 / 流光溢彩背景。
             io.github.zpan2327.hyperhand.theme.LocalSkColorMode provides colorMode,
             content = content,

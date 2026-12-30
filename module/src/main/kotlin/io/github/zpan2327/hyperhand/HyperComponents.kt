@@ -238,6 +238,15 @@ fun Modifier.hyperPressable(
     }
 }
 
+// ---------------------------------------------------------------- 触感
+
+/** 取主界面的澎湃触感单例；宿主 View 由 `HyperHandActivity` 的 `ProvideSkHaptics` 统一挂载。 */
+@Composable
+fun rememberHyperHaptics(): Haptics {
+    val context = LocalContext.current
+    return remember(context) { Haptics.get(context) }
+}
+
 // ---------------------------------------------------------------- 开关
 
 /**
@@ -255,12 +264,16 @@ fun HyperSwitchRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    // miuix 原生 SwitchPreference：整行可点、开关/触感/禁用态都由库负责。
+    val haptics = rememberHyperHaptics()
+    // miuix 原生 SwitchPreference：整行可点、开关/禁用态都由库负责；触感由澎湃引擎补上。
     SwitchPreference(
         title = title,
         summary = summary.orEmpty(),
         checked = checked,
-        onCheckedChange = onCheckedChange,
+        onCheckedChange = { on ->
+            haptics.toggle()
+            onCheckedChange(on)
+        },
         modifier = modifier,
         enabled = enabled,
     )
@@ -301,6 +314,7 @@ fun HyperValueRow(
     onClick: () -> Unit,
 ) {
     val shown = if (unit.isNullOrEmpty()) value else "$value $unit"
+    val haptics = rememberHyperHaptics()
     // miuix 原生 BasicComponent：行 + 右侧自定义 endActions（SonyPods 的数值行同款写法）。
     BasicComponent(
         title = title,
@@ -316,7 +330,10 @@ fun HyperValueRow(
             Spacer(Modifier.width(6.dp))
             HyperArrowUpDown(tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
         },
-        onClick = onClick,
+        onClick = {
+            haptics.tick()
+            onClick()
+        },
     )
 }
 
@@ -332,6 +349,7 @@ fun HyperNavRow(
     onClick: (() -> Unit)? = null,
 ) {
     // miuix 原生 ArrowPreference：行、摘要、右侧箭头、按压缩放都由库负责。
+    val haptics = rememberHyperHaptics()
     ArrowPreference(
         title = title,
         summary = summary.orEmpty(),
@@ -347,7 +365,10 @@ fun HyperNavRow(
         } else {
             {}
         },
-        onClick = { onClick?.invoke() },
+        onClick = {
+            haptics.tick()
+            onClick?.invoke()
+        },
     )
 }
 
@@ -363,8 +384,12 @@ fun HyperPrimaryButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val haptics = rememberHyperHaptics()
     GlassDialogButton(
-        onClick = onClick,
+        onClick = {
+            haptics.clickPrimary()
+            onClick()
+        },
         modifier = modifier,
         enabled = enabled,
         role = GlassDialogButtonRole.Primary,
@@ -382,8 +407,12 @@ fun HyperSecondaryButton(
     contentColor: Color? = null,
     onClick: () -> Unit,
 ) {
+    val haptics = rememberHyperHaptics()
     GlassDialogButton(
-        onClick = onClick,
+        onClick = {
+            haptics.click()
+            onClick()
+        },
         modifier = modifier,
         enabled = enabled,
         role = GlassDialogButtonRole.Normal,
@@ -450,6 +479,12 @@ fun HyperDropdownRow(
     onSelect: (Int) -> Unit,
 ) {
     // OS4 Glass：miuix-glass 的下拉 preference（玻璃弹层 + 玻璃行）；没有 backdrop 时退回普通弹层。
+    // 展开由 miuix 走 LocalHapticFeedback（HyperTheme 已映射到澎湃触感），选择项在这里补 tick。
+    val haptics = rememberHyperHaptics()
+    val onPick: (Int) -> Unit = { index ->
+        haptics.tick()
+        onSelect(index)
+    }
     val backdrop = LocalHyperBackdrop.current
     if (backdrop != null) {
         GlassDropdownPreference(
@@ -457,7 +492,7 @@ fun HyperDropdownRow(
             summary = summary,
             items = options,
             selectedIndex = selectedIndex,
-            onSelectedIndexChange = onSelect,
+            onSelectedIndexChange = onPick,
             backdrop = backdrop,
             modifier = modifier,
             enabled = enabled,
@@ -468,7 +503,7 @@ fun HyperDropdownRow(
             summary = summary.orEmpty(),
             items = options,
             selectedIndex = selectedIndex,
-            onSelectedIndexChange = onSelect,
+            onSelectedIndexChange = onPick,
             modifier = modifier,
             enabled = enabled,
         )

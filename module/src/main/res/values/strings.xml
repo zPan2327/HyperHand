@@ -333,8 +333,15 @@
     <string name="theme_nav_default">默认</string>
     <string name="theme_nav_default_summary">OS4 Glass 导航底栏</string>
     <string name="section_gesture">返回手势</string>
-    <string name="row_predictive_back">预测性返回</string>
-    <string name="row_predictive_back_summary">返回手势进行中预览上一页，松手后完成返回</string>
+    <string name="section_nav">导航</string>
+    <string name="theme_preview_light">浅色</string>
+    <string name="theme_preview_dark">深色</string>
+    <string name="row_follow_system">跟随系统</string>
+    <string name="row_floating_navbar">悬浮底栏</string>
+    <string name="row_predictive_back">预测性返回手势</string>
+    <string name="row_predictive_back_summary">启用对预测性返回手势的支持</string>
+    <string name="row_swipe_back">横移返回手势</string>
+    <string name="row_swipe_back_summary">从屏幕边缘横移返回上一页</string>
     <string name="restart_scope_home_summary">只重启小米桌面</string>
     <string name="restart_scope_home">系统桌面</string>
     <string name="restart_scope_sysui_summary">只重启系统界面</string>

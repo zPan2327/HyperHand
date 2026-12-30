@@ -20,7 +20,7 @@ plugins {
 //   已发布正式版 2.9.10 (20910) < beta (29903) < 正式版 3.0.2 (30002)
 // 于是测试版能覆盖安装到正式版上，正式版发布后也能把测试版顶掉。
 // ===========================================================================
-val defaultVersionName = "3.6.0"
+val defaultVersionName = "3.6.1"
 
 fun fromEnvOrProperty(name: String): String? =
     providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
@@ -80,7 +80,9 @@ val derivedVersionCode: Int = run {
 // 3.6.0 = 30600（震动补全：页面触顶/触底 rebound、菜单/对话框/数字滚轮/关于页可点击项、
 //   概览统计卡与底栏；概览统计卡锚点跳转设置分区；主题页按样板重做：浅色/深色预览卡、
 //   跟随系统、导航/悬浮底栏、预测性返回手势、横移返回手势；修复关于页顶栏模糊）。
-val minVersionCode = 30600
+// 3.6.1 = 30601（修复切换预测性返回开关重建 Activity 时首帧缺窗口 insets 导致页面内容跳一下：
+//   HyperScaffold 记住每个页面 insets 正常时的顶栏高度，在 Activity 预热窗口内顶住首帧）。
+val minVersionCode = 30601
 
 val versionCodeValue = fromEnvOrProperty("VERSION_CODE")?.toIntOrNull()
     ?: maxOf(derivedVersionCode, minVersionCode)

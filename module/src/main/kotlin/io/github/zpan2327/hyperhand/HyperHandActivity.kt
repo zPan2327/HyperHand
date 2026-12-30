@@ -223,6 +223,7 @@ class HyperHandActivity : ComponentActivity() {
     private lateinit var backStack: SnapshotStateList<NavKey>
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        HyperBarMetrics.markActivityCreated()
         // 预测性返回开关只对新创建的 Activity 生效：要在 super.onCreate 之前同步给 ApplicationInfo。
         PredictiveBack.sync(application)
         super.onCreate(savedInstanceState)

@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -31,6 +34,32 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/**
+ * 顶栏实测高度缓存（按页面标题区分）。
+ *
+ * Activity 刚创建（尤其是重建）时，首帧窗口 insets 还没下发，Scaffold 量到的顶栏高度
+ * 会少一截状态栏高度（本机主题页 143dp → 106.33dp），内容整体跳一帧再归位，观感就是
+ * "抖一下"。这里记住每个页面 insets 正常时的顶栏高度，在 Activity 预热窗口里顶住首帧。
+ */
+internal object HyperBarMetrics {
+    private val cache = HashMap<String, Dp>()
+    var activityStartedAt: Long = 0L
+
+    /** Activity.onCreate 调用：标记窗口预热起点。 */
+    fun markActivityCreated() {
+        activityStartedAt = android.os.SystemClock.uptimeMillis()
+    }
+
+    fun inWarmup(): Boolean =
+        android.os.SystemClock.uptimeMillis() - activityStartedAt < 350L
+
+    fun cached(key: String): Dp? = cache[key]
+
+    fun store(key: String, value: Dp) {
+        cache[key] = value
+    }
+}
 
 /**
  * OS4 Glass 页面骨架 —— 顶栏统一使用 miuix-glass 的 [GlassTopAppBar]。
@@ -145,7 +174,33 @@ fun HyperScaffold(
                     )
                 }
             },
-            content = content,
+            content = { inner ->
+                val measuredTop = inner.calculateTopPadding()
+                val key = (if (plain) "plain|" else "large|") + title
+                val cached = HyperBarMetrics.cached(key)
+                val warmup = HyperBarMetrics.inWarmup()
+                // 预热窗口内首帧缺 insets 时沿用该页上次正确的高度；等 insets 到位后归实测并刷新缓存。
+                val stableTop = if (warmup && cached != null && measuredTop < cached - 1.dp) {
+                    cached
+                } else {
+                    measuredTop
+                }
+                if (!warmup || cached == null) {
+                    HyperBarMetrics.store(key, measuredTop)
+                }
+                val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+                val adjusted = if (stableTop == measuredTop) {
+                    inner
+                } else {
+                    PaddingValues(
+                        start = inner.calculateStartPadding(direction),
+                        top = stableTop,
+                        end = inner.calculateEndPadding(direction),
+                        bottom = inner.calculateBottomPadding(),
+                    )
+                }
+                content(adjusted)
+            },
         )
     }
         if (overlayAction != null) {

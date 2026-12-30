@@ -6,12 +6,13 @@
 
 **A gesture-enhancement module for HyperOS: volume-key mapping, swipe-down one-handed mode, and slide-to-select in the launcher menu.**
 
-It provides three features, verified on the Xiaomi 14 / HyperOS 3 (Android 16): remapping the volume keys to media / volume actions (since 3.3.5),
+It provides three features for Xiaomi HyperOS 3 / 4 (Android 16 / 17): remapping the volume keys to media / volume actions (since 3.3.5),
 entering one-handed mode by swiping down from the bottom edge, and selecting a launcher menu item by sliding to it without lifting your finger (since 3.3.0).
 All three only touch the trigger and interaction layers; the system's own animations, layouts and window behaviour are left unchanged.
-The interface language follows the system and supports Simplified Chinese, Traditional Chinese and English (since 3.4.7).
+The interface language follows the system and supports Simplified Chinese, Traditional Chinese and English (since 3.4.7), and the whole UI is built with Compose + Miuix (Glass).
+Only HyperOS 3 / 4 is supported: on other systems the overview status card directly shows the red "Unsupported system" card.
 
-[![Android](https://img.shields.io/badge/Android-16%20·%20HyperOS%203-3DDC84?logo=android&logoColor=white)](#verified-environment)
+[![Android](https://img.shields.io/badge/Android-16%20%2F%2017%20·%20HyperOS%203%20%2F%204-3DDC84?logo=android&logoColor=white)](#verified-environment)
 [![libxposed API](https://img.shields.io/badge/libxposed%20API-102-orange)](#module-declaration-and-api-102)
 [![Requires](https://img.shields.io/badge/Requires-Vector%20%2F%20LSPosed%20(API%20102)-8A2BE2)](#install)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
@@ -78,6 +79,9 @@ Writing to `Settings.Global` across processes requires `WRITE_SECURE_SETTINGS`. 
 - **Swipe down in the blurred area (2.9)**: in one-handed mode, swiping down **anywhere in the blurred upper half** opens the notification centre (left half) or control centre (right half), and one-handed mode **exits automatically** as the panel comes down — no extra tap to exit. There is no need to remember where the "virtual top" is: one-handed mode shifts the whole interface down by about 40% of the screen height, taking the status bar with it, and that blurred area originally had no gesture at all. Pulling down on the status bar at the virtual top, or pulling down inside the shrunken content area (where the launcher / app forwards the event to the system to expand the panel), also exits one-handed mode — all four paths behave the same way. Below the trigger distance (36dp by default) the native "tap to exit" still applies, and the two do not interfere.
 - **Restart scopes in one tap (2.4; system framework added in 3.3.5)**: the button at the top right of Overview restarts the system framework / SystemUI / the launcher so the hooks are re-injected, saving a reboot; with root it uses `killall`, without root it falls back to letting SystemUI restart itself (a persistent process is relaunched by the system).
 - **iOS-style slide-to-select in the launcher menu (3.3.0)**: after the long-press menu appears, keep your finger down and slide to an item; lifting selects it. It works whether the menu opens above or below the icon, the icon does not move or drift, and the hit item shows a light-grey pressed state plus the same bounce haptic as the system Settings slider. With the menu open, tapping the icon opens the app directly, and tapping a menu item never triggers the icon underneath. Implementation and on-device verification: [`docs/桌面快捷菜单滑动选择.md`](docs/桌面快捷菜单滑动选择.md) (Chinese).
+- **Strict 4-condition activation status and inactive gating (3.6.2)**: the overview status card shows green "Module activated" only when all four hold — ① HyperOS 3 / 4, ② libxposed **API 102**, ③ module enabled in LSPosed, ④ all three scopes `system` / `com.android.systemui` / `com.miui.home` ticked and actively hooked (other OS versions get a red "Unsupported system" card). When not active, the two overview feature cards and all Settings sections except Personalization and Logs are greyed out and non-clickable. Cold start reuses the last confirmed status (defaulting to active on first launch) instead of flashing "not active".
+- **Appearance and theme options**: Theme page with light / dark preview cards and Follow system, colourful gradient-glass "Aurora" mode, pure-black "Pure black mode" for dark backgrounds, floating navigation bar style (miuix Glass default / iOS liquid glass), plus Predictive back and Swipe-back gesture switches.
+- **Runtime and crash logs (3.6.2)**: new **Logs** section in Settings exports a diagnostic zip via the system file picker (7-day rolling logs, module-filtered logcat and crash logs, LSPosed log tail, `getprop`, settings and theme snapshots, device environment) or clears them after confirmation; rolling logs are kept for 7 days with 4MB per-file rotation and a 32MB total cap.
 
 ## Interface
 
@@ -88,42 +92,41 @@ One-handed mode has many parameters, so only the common ones are shown by defaul
 The remaining detection thresholds, trigger-area size, animation curve, panel gestures and arbitration, and algorithm constants are tucked away under **Show advanced settings**.
 
 Visually it follows the layout of [SonyPods](https://github.com/Mercury000/SonyPods), the component specs of
-[Miuix](https://github.com/compose-miuix-ui/miuix) and the liquid-glass structure of
+[Miuix](https://github.com/compose-miuix-ui/miuix) (OS4 Glass components) and the liquid-glass structure of
 [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass):
-a collapsing large-title bar (title1 32sp → title3 20sp when collapsed), a `#F7F7F7` background,
-16dp white cards, 14sp bold section titles, 17sp row titles + 14sp summaries, `#3482FF` accent colour, and dark mode follows the system.
-Values are shown on the right of each row; tap to change them with a slider, saved immediately.
+a collapsing large-title bar, 20dp rounded glass cards, 14sp section titles and muted row summaries, with light, dark (default `#242424`) and pure-black modes.
 
-Light (default):
+Light:
 
-| Overview | Slide-select settings | About |
-|---|---|---|
-| ![Overview](docs/screenshots/overview-light.png) | ![Slide-select settings](docs/screenshots/slide-light.png) | ![About](docs/screenshots/about-light.png) |
+| Overview | Slide-select settings | Theme | About |
+|---|---|---|---|
+| ![Overview](docs/screenshots/overview-light.png) | ![Slide-select settings](docs/screenshots/slide-light.png) | ![Theme](docs/screenshots/theme-light.png) | ![About](docs/screenshots/about-light.png) |
 
 <details><summary>Dark mode</summary>
 
-| Overview | Slide-select settings | About |
-|---|---|---|
-| ![Overview](docs/screenshots/overview-dark.png) | ![Slide-select settings](docs/screenshots/slide-dark.png) | ![About](docs/screenshots/about-dark.png) |
+| Overview | Slide-select settings | Theme | About |
+|---|---|---|---|
+| ![Overview](docs/screenshots/overview-dark.png) | ![Slide-select settings](docs/screenshots/slide-dark.png) | ![Theme](docs/screenshots/theme-dark.png) | ![About](docs/screenshots/about-dark.png) |
 
 </details>
 
-For where the design came from and a token-by-token comparison see [docs/设计稿对照.md](docs/设计稿对照.md) (Chinese). Settings and the main screen are native Views;
-the key-mapping pages use Compose + Miuix. Both are hosted by native Activities.
+For where the design came from and a token-by-token comparison see [docs/设计稿对照.md](docs/设计稿对照.md) (Chinese). Overview, Settings, About, Theme,
+key-mapping and credits pages are now all unified in **Compose + Miuix (Glass)** inside a single `HyperHandActivity` with a shared `NavDisplay` back stack
+and transitions, plus a liquid-glass floating navigation bar.
 
 ## Verified environment
 
 | Item | Value |
 |---|---|
 | Device | Xiaomi 14 (`houji`, 23127PN0CC) |
-| OS | HyperOS 3 `OS3.0.305.0.WNCCNXM`, Android 16 (SDK 36) |
+| OS | HyperOS 4 `4.0.2.0.XNCCNXM.D02` (Android 17, SDK 37); earlier builds also verified on HyperOS 3 `OS3.0.305.0.WNCCNXM` (Android 16, SDK 36) |
 | Navigation | Gesture navigation (`navigation_mode=2`), 1200×2670 @480dpi |
-| Root | KernelSU + Zygisk (NeoZygisk) |
-| Injection | Vector 2.2.1 (an LSPosed fork, package `org.lsposed.manager`) |
+| Root | KernelSU / root `su` available |
+| Framework | Framework with libxposed API 102 (LSPosed / Vector) |
 | Module | libxposed modern API 102 (`minApiVersion=102` in `module.prop`) |
 
-> This module has **only been tested on the Xiaomi 14 (houji / Android 16 / HyperOS 3)**. Other Xiaomi / Redmi devices
-> should work in principle, but system class or method names may differ, in which case the hooks fail silently (without crashing).
+> This module is mainly tested on **Xiaomi 14 (houji, HyperOS 4 / Android 17, and previously HyperOS 3)**; non-HyperOS 3 / 4 systems are reported as unsupported.
+> Other Xiaomi / Redmi devices should work in principle, but system class or method names may differ, in which case the hooks fail silently (without crashing).
 > Please test it yourself. See [Known limitations](#known-limitations).
 
 ## How it works

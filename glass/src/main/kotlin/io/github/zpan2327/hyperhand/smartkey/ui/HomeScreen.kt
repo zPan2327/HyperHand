@@ -18,8 +18,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,7 +33,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -38,7 +45,8 @@ import io.github.zpan2327.hyperhand.smartkey.data.Rule
 import io.github.zpan2327.hyperhand.smartkey.data.RuleRepository
 import io.github.zpan2327.hyperhand.theme.LocalSkBackdrop
 import io.github.zpan2327.hyperhand.theme.hyperSkBackground
-import io.github.zpan2327.hyperhand.theme.rememberScrollEdgeHaptic
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -313,6 +321,7 @@ fun HomeScreen(
  * 多出来的 12dp 可滚动量肉眼不可见，也不改变任何元素位置，只是让手势有越界余量，
  * 从而在短页面上同样能拉出橡皮筋。
  */
+
 @Composable
 internal fun SmartKeyScaffoldContent(
     padding: androidx.compose.foundation.layout.PaddingValues,
@@ -322,30 +331,83 @@ internal fun SmartKeyScaffoldContent(
     val viewportPx = remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val backdrop = LocalSkBackdrop.current
-    val edgeHaptic = rememberScrollEdgeHaptic()
-    Box(
+    val barState = scrollBehavior.state
+    val onOverscrollOffset: (Float) -> Unit = remember(barState) {
+        { barState.overscrollOffset = it }
+    }
+    val listState = rememberLazyListState()
+    val localHaptic = LocalHapticFeedback.current
+    // 短页面（内容接近或不足一屏）快速甩动时，overscroll 弹簧会在 onPreFling 吃掉速度，
+    // 列表自身不再 fling，单靠 miuix scrollEndHaptic 会漏震。这里在外层只处理
+    // 「甩动起点已在边界、且速度仍朝边界外侧」的情况：与 scrollEndHaptic（处理滑行中途冲顶/底）
+    // 互斥，不会一次甩动震两下；慢速贴边拖动不触发；离开边界 1px 后重置闩锁。
+    val boundaryFlingConn = remember(listState, localHaptic) {
+        object : NestedScrollConnection {
+            private var hitTop = false
+            private var hitBottom = false
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (hitTop && available.y < -1f) hitTop = false
+                if (hitBottom && available.y > 1f) hitBottom = false
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (available.y < -1f && !listState.canScrollForward) {
+                    if (!hitBottom) {
+                        hitBottom = true
+                        localHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                } else if (available.y > 1f && !listState.canScrollBackward) {
+                    if (!hitTop) {
+                        hitTop = true
+                        localHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+    val topInset = padding.calculateTopPadding() + 8.dp
+    val bottomInset = padding.calculateBottomPadding() + 8.dp
+    val topInsetPx = with(density) { topInset.roundToPx() }
+    val bottomInsetPx = with(density) { bottomInset.roundToPx() }
+
+    // 与概览页完全同构：LazyColumn 铺满整屏 + contentPadding 让位（不提前用 padding 截断视口），
+    // 卡片会滚进玻璃顶栏下方并被 layerBackdrop 采样；overscrollEffect = null + overScrollVertical
+    // + scrollEndHaptic 让短页面也能拉出弹性回弹，并在惯性甩到顶 / 底时触发边界震动。
+    LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
+            .onSizeChanged { if (it.height > 0) viewportPx.intValue = it.height }
             .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-            .hyperSkBackground(),
+            .hyperSkBackground()
+            .nestedScroll(boundaryFlingConn)
+            .scrollEndHaptic()
+            .overScrollVertical(onOffsetChanged = onOverscrollOffset)
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        overscrollEffect = null,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = topInset,
+            // 短页面也给足底部尾随空间：让列表自身能滚过顶栏完整折叠距离（heightOffsetLimit），
+            // 否则 collapsedFraction 只停在 ~0.2，顶栏磨砂模糊只能显出很淡一层，与概览不一致。
+            // 尾随空间在屏幕外，不影响首屏静止时的任何排布。
+            bottom = bottomInset + 160.dp,
+        ),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .then(edgeHaptic)
-                // 放在 verticalScroll 之前才是「视口高度」；放在后面量到的是内容高度。
-                .onSizeChanged { if (it.height > 0) viewportPx.intValue = it.height }
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        ) {
+        item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(
                         min = with(density) {
-                            (viewportPx.intValue + OVERSCROLL_ROOM.roundToPx()).toDp()
+                            (
+                                viewportPx.intValue - topInsetPx - bottomInsetPx +
+                                    OVERSCROLL_ROOM.roundToPx()
+                                ).coerceAtLeast(0).toDp()
                         },
                     ),
                 content = content,

@@ -159,9 +159,41 @@ static void *sampler(void * /*arg*/) {
     return nullptr;
 }
 
+// ---------------------------------------------------------------------------
+// 桌面作用域存活心跳：每 4s 输出一行带 PID 与 epoch 毫秒的 logcat。
+// App 端已有 Root 检查周期，读取 HyperHandN tag 最近几行并与当前桌面 PID 比对即可。
+// ---------------------------------------------------------------------------
+
+static void *hb_loop(void * /*arg*/) {
+    for (;;) {
+        char cmdline[128] = {0};
+        FILE *f = fopen("/proc/self/cmdline", "rb");
+        if (f) {
+            size_t n = fread(cmdline, 1, sizeof(cmdline) - 1, f);
+            fclose(f);
+            if (n > 0) {
+                cmdline[n] = '\0';
+                if (strncmp(cmdline, "com.miui.home", 13) == 0) {
+                    struct timespec ts;
+                    clock_gettime(CLOCK_REALTIME, &ts);
+                    long long now_ms = (long long)ts.tv_sec * 1000LL + ts.tv_nsec / 1000000LL;
+                    LOGI("hh_hb scope=com.miui.home pid=%d ts_ms=%lld", (int)getpid(), now_ms);
+                }
+            }
+        }
+        sleep(4);
+    }
+    return nullptr;
+}
+
 __attribute__((constructor))
 static void hyperhand_native_init(void) {
     log_process();
+
+    pthread_t hb_tid;
+    if (pthread_create(&hb_tid, nullptr, hb_loop, nullptr) == 0) {
+        pthread_detach(hb_tid);
+    }
     dump_layout("init");
     dump_maps("init");
 

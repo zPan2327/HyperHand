@@ -167,6 +167,7 @@ public class HyperHand extends XposedModule {
         // 智能按键映射 PoC：system_server 进程内 Hook 音量键。
         // 用 isSystemServer() 作为第一入口 —— framework 类必须用系统 ClassLoader 加载。
         if (param.isSystemServer()) {
+            ScopeReporter.start(this, "system");
             try {
                 new io.github.zpan2327.hyperhand.smartkey.hook.KeyHookEntry(this)
                         .install(ClassLoader.getSystemClassLoader());
@@ -180,8 +181,10 @@ public class HyperHand extends XposedModule {
     public void onPackageLoaded(PackageLoadedParam param) {
         final String pkg = param.getPackageName();
         if (PKG_SYSUI.equals(pkg)) {
+            ScopeReporter.start(this, "com.android.systemui");
             hookSystemUi(param.getDefaultClassLoader());
         } else if (PKG_LAUNCHER.equals(pkg)) {
+            ScopeReporter.start(this, "com.miui.home");
             hookLauncher(param.getDefaultClassLoader());
         } else if ("android".equals(pkg)) {
             // system_server 在 libxposed 里以 "android" 包名回调，作为第二入口兜底。

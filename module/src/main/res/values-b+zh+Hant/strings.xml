@@ -244,14 +244,16 @@
     <string name="ov_010">模組版本</string>
     <string name="ov_011">作用域</string>
     <string name="ov_012">系統框架 system（按鍵對應）\n系統介面 com.android.systemui\n桌面 com.miui.home</string>
-    <string name="ov_013">安裝時間</string>
+    <string name="ov_013">編譯時間</string>
     <string name="ov_014">所有參數都在「設定」裡，變更後立即生效。</string>
     <string name="ov_015">未知</string>
+    <string name="ov_unsupported">不支援的系統</string>
+    <string name="ov_unsupported_summary">僅支援 HyperOS 3 / 4</string>
     <string name="ov_016">模組已啟用</string>
     <string name="ov_017">鉤子已在系統介面生效</string>
     <string name="ov_018">模組未啟用</string>
     <string name="ov_019">總開關關閉</string>
-    <string name="ov_020">未在 LSPosed 啟用或作用域未注入</string>
+    <string name="ov_020">需在 LSPosed(API 102) 啟用並勾選全部 3 個作用域</string>
     <string name="ov_021">未知</string>
 
     <!-- 关于页 -->
@@ -332,7 +334,21 @@
     <string name="section_nav">導覽</string>
     <string name="theme_preview_light">淺色</string>
     <string name="theme_preview_dark">深色</string>
+    <string name="section_log">日誌</string>
+    <string name="log_row_title">運行與異常日誌</string>
+    <string name="log_row_summary">記錄功能異常與宿主機環境資訊，滾動保留 %1$d 天</string>
+    <string name="log_dialog_title">日誌</string>
+    <string name="log_export">匯出日誌</string>
+    <string name="log_clear">清除日誌</string>
+    <string name="log_clear_confirm_summary">確定刪除本機保存的全部滾動日誌嗎？此操作不可復原。</string>
+    <string name="log_toast_exporting">正在準備匯出日誌包…</string>
+    <string name="log_toast_export_ok">日誌包已匯出</string>
+    <string name="log_toast_export_fail">日誌包匯出失敗</string>
+    <string name="log_toast_cleared">日誌已清除</string>
     <string name="row_follow_system">跟隨系統</string>
+    <string name="theme_follow_system_summary">自動跟隨系統切換深淺色</string>
+    <string name="theme_pure_black">極黑模式</string>
+    <string name="theme_pure_black_summary">深色模式下使用純黑背景</string>
     <string name="row_floating_navbar">懸浮底欄</string>
     <string name="row_predictive_back">預測性返回手勢</string>
     <string name="row_predictive_back_summary">啟用對預測性返回手勢的支援</string>

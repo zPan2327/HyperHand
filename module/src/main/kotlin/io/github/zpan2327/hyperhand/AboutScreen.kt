@@ -69,7 +69,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import io.github.zpan2327.hyperhand.theme.rememberScrollEdgeHaptic
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -121,20 +121,14 @@ fun AboutScreen(
         }
     }
 
-    // hero 的玻璃：和 SonyPods / miuix example 一样，把背景**录进 backdrop**，
-    // 再用 textureBlur + BlendMode.DstIn 让「字形/图标的 alpha」当蒙版去采样它 ——
-    // 这样字形里是背景的模糊纹理，不是纯色。之前那版 CPU 取色已移除。
+    // hero 的玻璃与顶栏模糊共用同一张背板：把「底色 + 流动渐变 + 滚动内容」一起录进来。
+    // - hero 的 logo / 字标用 textureBlur + BlendMode.DstIn 采样这张背板（页面顶部该处只有渐变）；
+    // - 滚动后玻璃顶栏采样同一张背板，模糊带上既有渐变也有从下面滑过的卡片内容。
+    // 注意不能把背板单独铺在 LazyColumn 上并底色不透明，否则会把最底下的流动渐变整块盖住。
     val surface = colors.bg
-    val backdrop = if (isRuntimeShaderSupported()) {
-        rememberLayerBackdrop(backgroundColor = surface)
-    } else {
-        null
-    }
-    val blendColors = remember(colors.night) { aboutBlendColors(colors.night) }
-    // 顶栏模糊背板：与概览页 / 设置页一致，滚动后玻璃顶栏采样这里录下的卡片内容。
-    // 未滚动时 GlassTopAppBar 的 progressiveBlur ramp 为 0，所以顶部保持无顶栏效果。
     val barBackdrop = rememberLayerBackdrop(backgroundColor = surface)
-    val edgeHaptic = rememberScrollEdgeHaptic()
+    val heroCanSample = isRuntimeShaderSupported()
+    val blendColors = remember(colors.night) { aboutBlendColors(colors.night) }
     val haptics = rememberHyperHaptics()
 
 
@@ -172,16 +166,6 @@ fun AboutScreen(
     val usageUrl = usageUrl()
 
     Box(Modifier.fillMaxSize().background(colors.bg)) {
-        // ① 全屏流动渐变（SonyPods 的 BgEffectBackground：alpha = 1 - scrollProgress）
-        MiuixWashBackground(
-            time = { washTime.floatValue },
-            night = colors.night,
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .graphicsLayer { alpha = (1f - scrollProgress).coerceIn(0f, 1f) },
-        )
-
         HyperScaffold(
             title = stringResource(R.string.main_003),
             // SonyPods: color = if (collapsed) surface else Color.Transparent
@@ -194,16 +178,33 @@ fun AboutScreen(
             val contentTop = inner.calculateTopPadding()
             Box(Modifier.fillMaxSize()) {
 
-                // ② 滚动内容：占位 + 锚定首屏底部的卡片（SonyPods 的 item 结构）
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
+                // ① + ② 录制层：底色 + 全屏流动渐变（alpha = 1 - scrollProgress）+ 滚动内容。
+                // 渐变与内容录在同一张背板里，绘制时原样叠回去，所以渐变不会被背板底色盖住；
+                // 顶栏玻璃采样这张背板时，模糊带上也同时有渐变与滚过的卡片。
+                Box(
+                    Modifier
                         .fillMaxSize()
-                        .layerBackdrop(barBackdrop)
-                        .nestedScroll(behavior.nestedScrollConnection)
-                        .then(edgeHaptic),
-                    contentPadding = PaddingValues(top = contentTop, start = 16.dp, end = 16.dp),
+                        .layerBackdrop(barBackdrop),
                 ) {
+                    MiuixWashBackground(
+                        time = { washTime.floatValue },
+                        night = colors.night,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = (1f - scrollProgress).coerceIn(0f, 1f) },
+                    )
+
+                    // ② 滚动内容：占位 + 锚定首屏底部的卡片（SonyPods 的 item 结构）
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .scrollEndHaptic()
+                            .overScrollTopAppBar(behavior)
+                            .nestedScroll(behavior.nestedScrollConnection),
+                        overscrollEffect = null,
+                        contentPadding = PaddingValues(top = contentTop, start = 16.dp, end = 16.dp),
+                    ) {
                     item(key = LOGO_SPACER_KEY) {
                         // hero 高度 + 52 + 40 + 126：滚完这段，背景与 hero 正好全部淡出。
                         Spacer(Modifier.height(heroHeightDp + 52.dp + HERO_EXTRA_TOP + 126.dp))
@@ -286,6 +287,7 @@ fun AboutScreen(
                             }
                         }
                     }
+                    }
                 }
 
                 // ③ 固定 hero（盖在列表上，逐元素淡出）
@@ -303,9 +305,9 @@ fun AboutScreen(
                         size = 88.dp,
                         modifier = Modifier
                             .then(
-                                if (backdrop != null) {
+                                if (heroCanSample) {
                                     Modifier.textureBlur(
-                                        backdrop = backdrop,
+                                        backdrop = barBackdrop,
                                         shape = RectangleShape,
                                         blurRadius = 200f,
                                         noiseCoefficient = 0f,
@@ -331,9 +333,9 @@ fun AboutScreen(
                         modifier = Modifier
                             .padding(top = 12.dp)
                             .then(
-                                if (backdrop != null) {
+                                if (heroCanSample) {
                                     Modifier.textureBlur(
-                                        backdrop = backdrop,
+                                        backdrop = barBackdrop,
                                         shape = RectangleShape,
                                         blurRadius = 150f,
                                         noiseCoefficient = 0f,

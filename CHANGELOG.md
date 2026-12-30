@@ -2,6 +2,41 @@
 
 所有值得注意的改动都会记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [3.6.2] - 2026-12-30
+
+> versionCode 30602，可直接覆盖安装 3.6.1（30601）及更早版本。
+
+### 新增
+- **「模块已激活」严格四条件判定与未激活功能门控**：
+  - 「模块已激活」（绿色）必须同时满足：① 系统为 **HyperOS 3 或 HyperOS 4**（否则红色「**不支持的系统** / 仅支持 HyperOS 3 / 4」卡片）；② 处于 **LSPosed 且 libxposed API 版本为 102**（由 `system_server` 与 `SystemUI` 内 Hook 的 `XposedModule.getApiVersion()` 实时上报 `102` 证明）；③ **模块在 LSPosed 中已启用**；④ **三个作用域 `system`、`com.android.systemui`、`com.miui.home` 全部勾选**。
+  - 启用状态与勾选作用域直接读取 LSPosed 自身数据库 `/data/adb/lspd/config/modules_config.db`（Root 下拷贝到应用缓存并 chown 后用 SQLite 只读查询 `modules_state.enabled` 与 `scope` 表，取消勾选某作用域即使尚未重启进程也会立即判为未激活）；各作用域进程通过定向广播实时上报 API 版本与存活状态（10s 周期 + 带 signature 权限查询即时回复，校验本次开机时间与 22s 存活窗口，不再用旧心跳残留误判）。OS4 Flutter 桌面（`com.miui.home`）没有 Java 入口，由 `libhyperhand_native.so` 原生线程每 4s 输出带 PID 与时间戳的 logcat 心跳，App 结合 Root 当前桌面 PID 与 20s 时间窗核验。
+  - App 在前台每 5s 异步刷新一次判定并在前后台切换时启停；判定说明变化会写入日志功能的滚动日志（`HyperLog`），方便排查具体是哪一项不满足。
+  - **未激活时的 UI 门控**（非「已激活」状态一律生效）：概览页「单手模式增强」「快捷菜单滑选」两张统计卡变为 `0.45` 透明度的灰色不可点击卡片（去掉 Tilt 按压反馈与跳转）；设置页除「个性化」和「日志」两个分区外，其余所有分区及底部「恢复默认参数」统一用 `ModuleGateBox` 整体置灰（`0.4` 透明度）并加透明点击遮罩拦截全部点击（不拦截纵向滚动，列表仍可正常滑动浏览）；「个性化」与「日志」保持正常可点。已在本机 `Pixel_4_API_35` 模拟器与 HyperOS 4 真机双向验证。
+
+- **设置页日志功能与导出/清除对话框（参考 KernelSU 做法）**：在「个性化」下方新增「日志」分区与「运行与异常日志」入口，点击弹出 `GlassDialog`（1:1 精简对齐 KernelSU `SendLogDialog`：只保留居中标题「日志」+ 纯标题「导出日志 / 清除日志」双行卡片 + 底部整宽「取消」按钮，去掉文件统计、副标题与底部说明等全部多余文字），支持：
+  - **导出日志**：通过系统 SAF 文件选择器保存 `HyperHand_log_YYYY-MM-DD_HH-mm.zip`（无需存储权限），压缩包参考 KernelSU `LogEvent` 结构，包含 `README.txt`（文件说明）、`device_info.txt`（机型/代号/指纹/Android SDK/补丁/内核 uname/屏幕密度/SELinux/Root 可用性/Root 与 LSPosed 目录/HyperOS 版本）、`props.txt`（全量 getprop）、`settings_global.txt`（`oh_tuner_*` 与 `hyperhand_sk_*` 参数快照）、`theme_prefs.xml`、7 天 `rolling/` 滚动日志、按模块 TAG 过滤并保留多行堆栈的 `logcat_module.txt`（跨 SystemUI/system_server/launcher）、`logcat_crash.txt`、全量 logcat 尾部与 LSPosed 最新 `modules_*.log` 尾部（支持文件名含冒号）；无 Root 时优雅降级并在包内说明。
+  - **清除日志**：弹出独立二次确认框（不与主弹窗叠压），串行清空滚动日志并写入清除标记、Toast 提示；取消确认自动回到主日志框。
+  - **滚动日志存储与保留策略评估**：采用 **7 个自然日滚动保留**（比 3 天更容易留住偶发/隔天反馈的功能异常），同时加 4MB 单文件分片 + 32MB 总量熔断删最旧文件的容量上限；App 侧事件（启动版本、配置提交限流快照、主题切换、恢复默认、Root 失败、未捕获崩溃堆栈）经单线程执行器异步落盘到 `filesDir/logs/log-YYYY-MM-DD[-N].log`。配置提交广播失败与 Root 执行失败均已接入日志。
+
+### 修复
+- **文档与界面截图刷新**：README（简/繁链接、英文版）更新全 Compose 架构、HyperOS 3/4 支持范围、四条件激活状态、极黑模式与日志功能说明；重拍浅色/深色真机截图（概览、快捷菜单滑选、主题、关于）。
+- **设置页排版重叠与概览启动状态闪烁**：`ModuleGateBox` 外层由 `Box` 改为 `Box { Column { … } + 遮罩 }`，恢复分组标题在上、卡片在下的纵向排布（原先直接进 `Box` 导致标题与卡片叠在左上角）；概览状态卡初始值不再硬编码为「未激活/超时」，非 HyperOS 3/4 首帧直接显示「不支持的系统」，其余优先展示上次检测确认状态（`SharedPreferences` 缓存，首次无缓存乐观默认「已激活」），后台四条件检测返回未满足后再切换，消除每次冷启动先闪「模块未启用」的问题。
+- **关于页背景渐变消失**：3.6.0 为顶栏模糊加的背板把不透明底色铺在了滚动列表上，盖住了最底层的流动渐变。改为把「底色 + 流动渐变 + 滚动内容」录进同一张背板（hero 玻璃字形也复用这张背板），渐变恢复显示，顶栏模糊时同时带上渐变与滚过的卡片。
+- **底部导航栏 tab 去掉震动**：切换概览 / 设置 / 关于不再触发触感。
+- **概览「系统版本」与「编译时间」**：系统版本原先显示 `Build.DISPLAY`（安卓底包编译号 `CP2A.260605.016`），改为读取 HyperOS 系统属性 `ro.mi.os.version.incremental`（去 `OS` 前缀）+ XMS 后缀 `ro.mi.xms.version.incremental` 拼出完整 HyperOS 版本号（如 `4.0.2.0.XNCCNXM.D02`，非 HyperOS 回退 `Build.DISPLAY`）；原「安装时间」（读 `PackageInfo.lastUpdateTime`）改为「**编译时间**」——Gradle 构建期写入 `BuildConfig.BUILD_TIME`（`yyyy-MM-dd HH:mm`，支持 `BUILD_TIME` 参数覆盖），代表 APK 打包生成的时刻而非安装/更新时间。
+- **概览统计卡锚点跳转**：
+  - 改为「先切到设置页、等切页停稳后再滚动」，落点不再受切页动画影响；
+  - 滚动为单段连续非线性运动：顶栏折叠与列表位移在同一个逐帧循环里按同一条缓出曲线（CubicBezier 0.22, 0, 0, 1，680ms）同步推进，速度全程连续单调、中途不减速归零再启动，末段缓出收尾自然落位；
+  - 跳转后按滚动距离同步顶栏状态，顶栏立即处于折叠 + 磨砂玻璃状态，不再需要手指再滑一下才出现模糊；
+  - 落点反馈：到位后对应目标行（单手模式增强 / 快捷菜单滑选开关行）浮起一层灰色填充高亮，约 1 秒后淡出（类似按压反馈）。
+- **主题页弹性过滚**：底部留白加大让内容超过一屏，LazyColumn 处于可滚动状态，下拉/上推时与概览页一样有 Miuix 弹性回弹。
+- **主题页滚下去后返回设置再进入，顶栏模糊异常 / 大标题压在卡片上**：列表恢复了上次滚动位置但顶栏 `heightOffset`/`contentOffset` 重置为 0；现在把顶栏折叠量与 `contentOffset` 一并记忆并初始化，重进即保持折叠 + 满强度磨砂模糊，另加 limit 测量后的兜底对齐。
+- **主题页「跟随系统」下方补充提示语**：「自动跟随系统切换深浅色」（含繁体与英文翻译）。
+- **深色模式底色全应用统一 + 新增「极黑模式」开关**：此前主界面深色底色为 `#000000`、引用与按键映射页取 miuix `colorScheme.background`（`#242424`），导致一半是极黑、一半是灰黑。现默认深色统一为 `#242424`（卡片叠 8% 白自然提亮，层次一致）；主题页颜色模式卡内新增「极黑模式」开关（`ThemePrefs.pure_black`，默认关闭，含简/繁/英文案），开启后概览、设置、主题、关于、引用、按键映射所有页面底色与顶栏/底栏模糊背板底色统一为纯黑 `#000000`，切换即时生效无需重启。开启「流光溢彩」时该开关自动进入 miuix 原生禁用态（置灰、不可点击，关闭流光溢彩后恢复）。
+- **主题页浅色 / 深色预览卡片按样本（KernelSU 主题页）重写**：1:1 示意图卡片（蓝紫→天蓝渐变底 + 两块半透明面板 + 占位文字条），选中态为 3dp 强调色描边与强调色标题，间距 / 圆角 / 字重对齐样本。
+- **触顶 / 触底震动对齐 KernelSU（miuix 官方方案）**：移除自绘边界震动 `ScrollEdgeHaptics`，改用 miuix 自带 `Modifier.scrollEndHaptic()`，配合 `overScrollVertical` + 写回 `TopAppBarState.overscrollOffset` 的 `overScrollTopAppBar`（新建 `HyperScroll.kt`）与 `overscrollEffect = null`，快速甩动惯性冲到顶 / 底边界时触发系统边界震动，下拉弹性位移与顶栏联动保持正常。
+- **引用页与按键映射各子页顶栏模糊、弹性过滚与边界震动对齐概览页**：共用容器 `SmartKeyScaffoldContent` 改为 LazyColumn + `contentPadding` 让位（不再提前用 `Modifier.padding(padding)` 截断视口），卡片真正滚入玻璃顶栏下方供渐进模糊采样，底部增加 160dp 尾随空间保证短页面也能把顶栏完整折叠进满强度模糊；滚动与震动链改为 `scrollEndHaptic` + `overScrollVertical` + `overscrollEffect = null`，并补一层仅在「甩动起点已在边界且速度朝外」时触发一次的边界闩锁连接（解决短页面橡皮筋拉伸后松手时 overscroll 弹簧吃掉 `onPreFling` 速度导致漏震的问题，慢拖不震、与 `scrollEndHaptic` 互斥不双震）。选择应用页同样补齐背板录制与过滚震动链。
+
 ## [3.6.1] - 2026-12-30
 
 > versionCode 30601，可直接覆盖安装 3.6.0（30600）及更早版本。

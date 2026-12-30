@@ -98,7 +98,7 @@ final class Theme {
         p.night = forceNight;
         if (p.night) {
             // darkColorScheme()
-            p.bg = 0xFF000000;
+            p.bg = 0xFF242424;
             p.card = 0xFF242424;
             // 深色下的半透明卡片：极淡的白（约 9%），叠在渐变上只提亮一点点，
             // 让卡片边界靠「更亮一档」而不是靠一块纯色灰块 —— 与 LSPosed 关于页一致
@@ -132,7 +132,7 @@ final class Theme {
             p.glassBorder = 0x33FFFFFF;
             p.glassShadow = 0x66000000;
 
-            p.barBg = 0xE6000000;
+            p.barBg = 0xE6242424;
             p.barLine = 0x1FFFFFFF;
         } else {
             // lightColorScheme()

@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -28,7 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.zpan2327.hyperhand.theme.rememberScrollEdgeHaptic
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
@@ -68,7 +70,6 @@ fun OverviewPage(
 ) {
     val scroll = rememberLazyListState()
     val behavior = MiuixScrollBehavior(rememberTopAppBarState())
-    val edgeHaptic = rememberScrollEdgeHaptic()
     // 顶栏的模糊背板：先铺底色再录内容（同 SonyPods BarBlurHost），静止时玻璃与背景同色无痕。
     val barBg = hyperColors.bg
     val barBackdrop = rememberLayerBackdrop(backgroundColor = barBg)
@@ -127,8 +128,10 @@ fun OverviewPage(
                 .fillMaxSize()
                 .layerBackdrop(barBackdrop)
                 .hyperGlassBackground()
-                .nestedScroll(behavior.nestedScrollConnection)
-                .then(edgeHaptic),
+                .scrollEndHaptic()
+                .overScrollTopAppBar(behavior)
+                .nestedScroll(behavior.nestedScrollConnection),
+            overscrollEffect = null,
             contentPadding = PaddingValues(
                 start = 12.dp,
                 // SonyPods: contentPadding.calculateTopPadding() + 12.dp
@@ -168,6 +171,7 @@ private fun StatusGrid(
                 StatCard(
                     title = stringResource(R.string.ov_001),
                     value = stringResource(if (state.enabled) R.string.ov_003 else R.string.ov_004),
+                    enabled = state.status == OverviewViewModel.STATUS_ACTIVE,
                     modifier = Modifier.weight(1f).height(112.dp),
                     onClick = {
                         haptics.tick()
@@ -198,6 +202,7 @@ private fun StatusGrid(
                     StatCard(
                         title = stringResource(R.string.ov_001),
                         value = stringResource(if (state.enabled) R.string.ov_003 else R.string.ov_004),
+                        enabled = state.status == OverviewViewModel.STATUS_ACTIVE,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             haptics.tick()
@@ -207,6 +212,7 @@ private fun StatusGrid(
                     StatCard(
                         title = stringResource(R.string.ov_002),
                         value = stringResource(if (state.slideEnabled) R.string.ov_003 else R.string.ov_004),
+                        enabled = state.status == OverviewViewModel.STATUS_ACTIVE,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             haptics.tick()
@@ -235,6 +241,13 @@ private fun statusLook(status: Int): StatusLook = when (status) {
         title = R.string.ov_016,
         summaryText = R.string.ov_017,
         summaryColor = Color(0xFF2F3A32).copy(alpha = 0.78f),
+    )
+    OverviewViewModel.STATUS_UNSUPPORTED -> StatusLook(
+        bg = Color(0xFFFFE5E3),
+        accent = Color(0xFFFF5A52),
+        title = R.string.ov_unsupported,
+        summaryText = R.string.ov_unsupported_summary,
+        summaryColor = Color(0xFFFF5A52),
     )
     1 -> StatusLook(
         bg = Color(0xFFFFF0D7),
@@ -322,16 +335,11 @@ private fun StatusCard(
 private fun StatCard(
     title: String,
     value: String,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    GlassCard(
-        modifier = modifier.fillMaxWidth(),
-        cornerRadius = 20.dp,
-        pressFeedbackType = PressFeedbackType.Tilt,
-        showIndication = true,
-        onClick = onClick,
-    ) {
+    val body: @Composable ColumnScope.() -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -354,6 +362,23 @@ private fun StatCard(
             )
         }
     }
+    if (enabled) {
+        GlassCard(
+            modifier = modifier,
+            cornerRadius = 20.dp,
+            pressFeedbackType = PressFeedbackType.Tilt,
+            showIndication = true,
+            onClick = onClick,
+            content = body,
+        )
+    } else {
+        // 模块未激活：卡片置灰且不可点击（用无点击态的 GlassCard，保留尺寸与布局不变）
+        GlassCard(
+            modifier = modifier.alpha(0.45f),
+            cornerRadius = 20.dp,
+            content = body,
+        )
+    }
 }
 
 /** 系统信息卡 —— SonyPods `InfoCard` + `InfoText` 的逐行移植。 */
@@ -369,7 +394,7 @@ private fun InfoCard(state: OverviewUiState) {
             InfoText(stringResource(R.string.ov_011), stringResource(R.string.ov_012))
             InfoText(
                 title = stringResource(R.string.ov_013),
-                content = state.device.installTime,
+                content = state.device.buildTime,
                 bottomPadding = 0.dp,
             )
         }

@@ -95,11 +95,16 @@ class HyperColors(
  * 直接从 [Theme.colors] 换算，`Theme.Colors` 与 `Theme` 都是包内可见，
  * Kotlin 同包可直接读，不需要把 Java 侧的类改成 public。
  */
-fun hyperColors(context: Context, night: Boolean = Theme.isNight(context)): HyperColors {
+fun hyperColors(
+    context: Context,
+    night: Boolean = Theme.isNight(context),
+    pureBlack: Boolean = false,
+): HyperColors {
     val p = Theme.colors(context, night)
+    val pure = night && pureBlack
     return HyperColors(
         night = p.night,
-        bg = Color(p.bg),
+        bg = if (pure) Color(0xFF000000) else Color(p.bg),
         card = Color(p.card),
         cardGlass = Color(p.cardGlass),
         cardHigh = Color(p.cardHigh),
@@ -125,7 +130,7 @@ fun hyperColors(context: Context, night: Boolean = Theme.isNight(context)): Hype
         glassPill = Color(p.glassPill),
         glassBorder = Color(p.glassBorder),
         glassShadow = Color(p.glassShadow),
-        barBg = Color(p.barBg),
+        barBg = if (pure) Color(0xE6000000) else Color(p.barBg),
         barLine = Color(p.barLine),
     )
 }
@@ -143,6 +148,7 @@ data class HyperThemeState(
     val navStyle: Int = ThemePrefs.NAV_DEFAULT,
     val predictiveBack: Boolean = true,
     val swipeBack: Boolean = true,
+    val pureBlack: Boolean = false,
 )
 
 /** 主题切换回调：写入 [ThemePrefs] 并立即驱动整个界面重组。 */
@@ -151,6 +157,7 @@ data class HyperThemeCallbacks(
     val setNavStyle: (Int) -> Unit,
     val setPredictiveBack: (Boolean) -> Unit,
     val setSwipeBack: (Boolean) -> Unit,
+    val setPureBlack: (Boolean) -> Unit = {},
 )
 
 /**
@@ -380,18 +387,21 @@ fun HyperTheme(
     var navStyle by remember { mutableIntStateOf(ThemePrefs.navStyle(context)) }
     var predictiveBack by remember { mutableStateOf(ThemePrefs.predictiveBack(context)) }
     var swipeBack by remember { mutableStateOf(ThemePrefs.swipeBack(context)) }
+    var pureBlack by remember { mutableStateOf(ThemePrefs.pureBlack(context)) }
     val night = remember(configuration.uiMode, colorMode) {
         ThemePrefs.isNight(context, colorMode)
     }
-    val colors = remember(night) { hyperColors(context, night) }
+    val colors = remember(night, pureBlack) { hyperColors(context, night, pureBlack) }
     val hapticFeedback = remember(context) { HyperHapticFeedback(Haptics.get(context)) }
     val callbacks = remember(context) {
         HyperThemeCallbacks(
             setColorMode = { mode ->
+                HyperLog.i("Theme", "setColorMode($colorMode -> $mode)")
                 ThemePrefs.setColorMode(context, mode)
                 colorMode = mode
             },
             setNavStyle = { style ->
+                HyperLog.i("Theme", "setNavStyle($navStyle -> $style)")
                 ThemePrefs.setNavStyle(context, style)
                 navStyle = style
             },
@@ -403,13 +413,19 @@ fun HyperTheme(
                 ThemePrefs.setSwipeBack(context, enabled)
                 swipeBack = enabled
             },
+            setPureBlack = { enabled ->
+                HyperLog.i("Theme", "setPureBlack($pureBlack -> $enabled)")
+                ThemePrefs.setPureBlack(context, enabled)
+                pureBlack = enabled
+            },
         )
     }
 
     val body: @Composable () -> Unit = {
         CompositionLocalProvider(
             LocalHyperColors provides colors,
-            LocalHyperThemeState provides HyperThemeState(colorMode, navStyle, predictiveBack, swipeBack),
+            LocalHyperThemeState provides HyperThemeState(colorMode, navStyle, predictiveBack, swipeBack, pureBlack),
+            io.github.zpan2327.hyperhand.theme.LocalPureBlack provides pureBlack,
             LocalHyperThemeCallbacks provides callbacks,
             LocalHapticFeedback provides hapticFeedback,
             // :glass 模块的按键映射 / 引用页读取同一份颜色模式来绘制纯色 / 流光溢彩背景。

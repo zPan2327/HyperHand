@@ -73,6 +73,59 @@ object RootShell {
         return last
     }
 
+    /**
+     * 跑一条 root 命令并返回其标准输出（保留尾部最多 [maxLines] 行，内存有上限）。
+     * 供日志导出抓取 logcat / getprop / settings 等输出型命令；失败或超时返回 null。
+     * 必须在后台线程调用。
+     */
+    fun suCapture(cmd: String, maxLines: Int = 10000, timeoutMs: Long = 30000L): String? {
+        for (bin in BINS) {
+            var p: Process? = null
+            try {
+                p = Runtime.getRuntime().exec(arrayOf(bin, "-c", cmd))
+                val proc = p
+                // 必须另开线程排空 stderr，否则 logcat 大量输出时管道缓冲满会互相死锁。
+                val stderrDrain = Thread {
+                    try {
+                        proc.errorStream.use { it.readBytes() }
+                    } catch (_: Throwable) {
+                    }
+                }.apply { isDaemon = true; start() }
+
+                val lines = java.util.ArrayDeque<String>()
+                val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+                val stdoutReader = Thread {
+                    try {
+                        java.io.BufferedReader(
+                            java.io.InputStreamReader(proc.inputStream, Charsets.UTF_8),
+                        ).useLines { seq ->
+                            seq.forEach { line ->
+                                if (lines.size >= maxLines) lines.removeFirst()
+                                lines.addLast(line)
+                            }
+                        }
+                    } catch (_: Throwable) {
+                    } finally {
+                        finished.set(true)
+                    }
+                }.apply { isDaemon = true; start() }
+
+                if (!p.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+                    p.destroyForcibly()
+                    return null
+                }
+                stdoutReader.join(3000L)
+                stderrDrain.join(1000L)
+                return lines.joinToString("\n")
+            } catch (t: Throwable) {
+                // 该 bin 路径不存在，继续试下一个
+            } finally {
+                p?.destroy()
+            }
+        }
+        return null
+    }
+
     private fun readStream(input: InputStream): String = try {
         val bos = ByteArrayOutputStream()
         val buf = ByteArray(512)

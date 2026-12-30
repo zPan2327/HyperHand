@@ -1,6 +1,15 @@
 package io.github.zpan2327.hyperhand
 
+import android.widget.Toast
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeOut
@@ -11,7 +20,11 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.draw.alpha
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +38,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,9 +50,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -56,12 +73,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import io.github.zpan2327.hyperhand.smartkey.data.RuleRepository
-import io.github.zpan2327.hyperhand.theme.rememberScrollEdgeHaptic
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -108,6 +130,98 @@ enum class SettingsSection(val itemIndex: Int) {
     SLIDE(2),
 }
 
+/**
+ * 锚点滚动曲线：全程单调、速度连续，不会中途停下再启动。
+ * 起步轻快，随后平滑减速，末段拖着一条缓出的长尾轻轻落位 —— 「最后一下」的
+ * 非线性停顿来自减速收尾，而不是两段动画拼接。
+ */
+private val AnchorScrollEasing = CubicBezierEasing(0.22f, 0f, 0f, 1f)
+
+/** 当前滚动位置（像素）：前面各项高度之和 + 首个可见项已滚过的偏移。尺寸未齐时返回 null。 */
+private fun scrollOffsetPx(scroll: LazyListState, itemSizes: Map<Int, Int>): Float? {
+    var sum = 0
+    for (i in 0 until scroll.firstVisibleItemIndex) {
+        val size = itemSizes[i] ?: return null
+        sum += size
+    }
+    return sum + scroll.firstVisibleItemScrollOffset.toFloat()
+}
+
+/**
+ * 锚点滚动到指定 item：顶栏折叠与列表滚动在**同一个逐帧循环**里同步推进，只有一次连续运动。
+ *
+ * 用 `scrollToItem` 按进度精确落位，不走 nestedScroll 通道（顶栏 `onPreScroll` 就不会吃掉位移），
+ * 同时按同一进度手动写 `heightOffset` 与 `contentOffset`，顶栏磨砂随滚动自然出现。
+ */
+private suspend fun animateAnchorScroll(
+    scroll: LazyListState,
+    behavior: ScrollBehavior,
+    distance: Float,
+    itemSizes: Map<Int, Int>,
+    itemIndex: Int,
+) {
+    val state = behavior.state
+    val limit = state.heightOffsetLimit
+    val startScroll = scrollOffsetPx(scroll, itemSizes)
+    if (startScroll == null) {
+        // 极少见：项高度还没量齐，退回直接定位，保证落点正确。
+        scroll.scrollToItem(itemIndex)
+        if (limit < 0f) state.heightOffset = limit
+        state.contentOffset = -distance
+        return
+    }
+
+    val fromHeight = state.heightOffset
+    val targetHeight = if (limit < 0f) limit else fromHeight
+    val durationNanos = 680_000_000L
+    var startNanos = -1L
+    while (true) {
+        val now = withFrameNanos { it }
+        if (startNanos < 0L) startNanos = now
+        val t = ((now - startNanos).toFloat() / durationNanos).coerceIn(0f, 1f)
+        val p = AnchorScrollEasing.transform(t)
+
+        val pos = startScroll + (distance - startScroll) * p
+        var remain = pos.coerceAtLeast(0f)
+        var idx = 0
+        while (idx < itemIndex) {
+            val size = itemSizes[idx] ?: break
+            if (remain < size) break
+            remain -= size
+            idx++
+        }
+        scroll.scrollToItem(idx, remain.toInt())
+        state.heightOffset = fromHeight + (targetHeight - fromHeight) * p
+        state.contentOffset = -pos
+        if (t >= 1f) break
+    }
+    // 消除逐帧取整带来的零头，精确落在目标项顶部。
+    scroll.scrollToItem(itemIndex, 0)
+    state.heightOffset = targetHeight
+    state.contentOffset = -distance
+}
+
+/** 锚点到位后指向目标选项的灰色填充反馈（类似按压态）：淡入 → 保持 → 淡出，总时长约 1s。 */
+@Composable
+private fun AnchorTargetHighlight(active: Boolean, modifier: Modifier = Modifier) {
+    val alpha = remember { Animatable(0f) }
+    LaunchedEffect(active) {
+        if (active) {
+            alpha.animateTo(1f, tween(durationMillis = 120, easing = FastOutSlowInEasing))
+        } else {
+            alpha.animateTo(0f, tween(durationMillis = 200, easing = FastOutSlowInEasing))
+        }
+    }
+    if (alpha.value > 0.001f) {
+        val fill = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.10f * alpha.value)
+        Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(fill),
+        )
+    }
+}
+
 @Composable
 fun SettingsScreen(
     values: SettingsValues,
@@ -118,23 +232,60 @@ fun SettingsScreen(
     onOpenTheme: () -> Unit,
     scrollTarget: SettingsSection? = null,
     onScrollTargetConsumed: () -> Unit = {},
+    active: Boolean = true,
+    moduleActive: Boolean = true,
 ) {
     val scroll = rememberLazyListState()
     val density = LocalDensity.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = rememberHyperHaptics()
-    val edgeHaptic = rememberScrollEdgeHaptic()
-
-    // 概览页点「单手模式增强 / 快捷菜单滑选」后直接锚定到对应分区顶部。
-    LaunchedEffect(scrollTarget) {
-        val target = scrollTarget ?: return@LaunchedEffect
-        scroll.scrollToItem(target.itemIndex)
-        onScrollTargetConsumed()
-    }
 
     // MIUIX 的折叠行为：页面把手势接到顶栏的 nestedScrollConnection 上。
     val behavior = MiuixScrollBehavior(rememberTopAppBarState())
+
+    // 记住出现过的 item 高度：锚点滚动需要算出目标项顶部的绝对偏移，才能把滚动量同步给顶栏。
+    val itemSizes = remember { mutableMapOf<Int, Int>() }
+    // 锚点到位后要短暂高亮的目标分区（灰色填充反馈）；highlightSeq 保证连续点同一项也会重新计时。
+    var highlightTarget by remember { mutableStateOf<SettingsSection?>(null) }
+    var highlightSeq by remember { mutableIntStateOf(0) }
+
+    // 高亮计时独立于 scrollTarget 的 LaunchedEffect：onScrollTargetConsumed() 会把外部
+    // scrollTarget 置回 null 从而取消锚点协程，放在同一个协程里 delay 会导致永远不清理高亮。
+    // 总时长：淡入 120ms + 保持 680ms + 淡出 200ms ≈ 1s。
+    LaunchedEffect(highlightSeq) {
+        if (highlightTarget != null) {
+            delay(800L)
+            highlightTarget = null
+        }
+    }
+
+    // 概览页点「单手模式增强 / 快捷菜单滑选」：等 Pager 切到设置页并停稳后再滚动（`active`），
+    // 避免切页动画与滚动同时进行造成落点偏移；跳转后把滚动距离按手势滚动的语义同步给
+    // 顶栏状态机（否则跳过去后顶栏的玻璃/模糊不会亮起）。
+    LaunchedEffect(scrollTarget, active) {
+        val target = scrollTarget ?: return@LaunchedEffect
+        if (!active) return@LaunchedEffect
+        // 等目标项之前的所有 item 高度都量到（进入设置页第一帧通常就能拿到 0/1/2）。
+        val distance = snapshotFlow {
+            scroll.layoutInfo.visibleItemsInfo.forEach { itemSizes[it.index] = it.size }
+            var sum = 0
+            var complete = true
+            for (i in 0 until target.itemIndex) {
+                val size = itemSizes[i]
+                if (size == null) {
+                    complete = false
+                    break
+                }
+                sum += size
+            }
+            if (complete) sum else -1
+        }.first { it >= 0 }.toFloat()
+        animateAnchorScroll(scroll, behavior, distance, itemSizes, target.itemIndex)
+        highlightTarget = target
+        highlightSeq++
+        onScrollTargetConsumed()
+    }
     // 顶栏的模糊背板：先铺底色再录内容（同 SonyPods BarBlurHost），静止时玻璃与背景同色无痕。
     val barBg = hyperColors.bg
     val barBackdrop = rememberLayerBackdrop(backgroundColor = barBg)
@@ -150,6 +301,30 @@ fun SettingsScreen(
     var status by remember { mutableStateOf("") }
     // 恢复默认参数是破坏性操作，先弹确认框（GlassDialog）再执行。
     var confirmReset by remember { mutableStateOf(false) }
+    // 日志对话框与清除确认框状态；统计信息异步读取（IO 线程）。
+    var showLogDialog by remember { mutableStateOf(false) }
+    var confirmClearLogs by remember { mutableStateOf(false) }
+    val logExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch(Dispatchers.IO) {
+                val ok = runCatching {
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: throw IllegalStateException("openOutputStream returned null")
+                    stream.use { out -> HyperLog.exportZip(context, out) }
+                    true
+                }.getOrDefault(false)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        context.getString(if (ok) R.string.log_toast_export_ok else R.string.log_toast_export_fail),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+    }
 
 
     HyperScaffold(
@@ -169,19 +344,24 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .layerBackdrop(barBackdrop)
                 .hyperGlassBackground()
-                .nestedScroll(behavior.nestedScrollConnection)
-                .then(edgeHaptic),
+                .scrollEndHaptic()
+                .overScrollTopAppBar(behavior)
+                .nestedScroll(behavior.nestedScrollConnection),
+            overscrollEffect = null,
             contentPadding = PaddingValues(
                 start = hyperPagePadding(),
                 end = hyperPagePadding(),
                 top = inner.calculateTopPadding(),
-                bottom = inner.calculateBottomPadding() + 106.dp,
+                // 底部多留一些：保证「快捷菜单滑选」分区也能滚到屏幕顶部（锚点定位），
+                // 同时不改变原有可滚动范围之外的任何行为。
+                bottom = inner.calculateBottomPadding() + 190.dp,
             ),
         ) {
             // 大标题由 TopAppBar(largeTitle) 钉在条体内（上滑不随内容位移，SonyPods 同款）；
             // 原副标题“改动后立即生效”按需求删除，首个元素即分组标题（SonyPods SettingsPage 同构）。
 
             item {
+            ModuleGateBox(enabled = moduleActive) {
             // ================================================== 1. 按键映射
             HyperSectionTitle(stringResource(R.string.set_001))
             HyperCard {
@@ -228,18 +408,26 @@ fun SettingsScreen(
                     }
                 }
             }
+                        }
             }
 
             item {
+            ModuleGateBox(enabled = moduleActive) {
             // ================================================== 2. 单手模式增强
             HyperSectionTitle(stringResource(R.string.set_005))
             HyperCard {
-                HyperSwitchRow(
-                    title = stringResource(R.string.set_006),
-                    summary = stringResource(R.string.set_007),
-                    checked = values.enabled,
-                    onCheckedChange = { on -> vm.edit { it.copy(enabled = on) } },
-                )
+                Box(Modifier.fillMaxWidth()) {
+                    HyperSwitchRow(
+                        title = stringResource(R.string.set_006),
+                        summary = stringResource(R.string.set_007),
+                        checked = values.enabled,
+                        onCheckedChange = { on -> vm.edit { it.copy(enabled = on) } },
+                    )
+                    AnchorTargetHighlight(
+                        active = highlightTarget == SettingsSection.HAND,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
 
                 AnimatedVisibility(
                     visible = values.enabled,
@@ -440,18 +628,26 @@ fun SettingsScreen(
                     }
                 }
             }
+                        }
             }
 
             item {
+            ModuleGateBox(enabled = moduleActive) {
             // ================================================== 3. 快捷菜单滑选
             HyperSectionTitle(stringResource(R.string.set_081))
             HyperCard {
-                HyperSwitchRow(
-                    title = stringResource(R.string.set_082),
-                    summary = stringResource(R.string.set_083),
-                    checked = values.slideEnabled,
-                    onCheckedChange = { on -> vm.edit { it.copy(slideEnabled = on) } },
-                )
+                Box(Modifier.fillMaxWidth()) {
+                    HyperSwitchRow(
+                        title = stringResource(R.string.set_082),
+                        summary = stringResource(R.string.set_083),
+                        checked = values.slideEnabled,
+                        onCheckedChange = { on -> vm.edit { it.copy(slideEnabled = on) } },
+                    )
+                    AnchorTargetHighlight(
+                        active = highlightTarget == SettingsSection.SLIDE,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
                 AnimatedVisibility(
                     visible = values.slideEnabled,
                     enter = expandVertically(
@@ -478,6 +674,7 @@ fun SettingsScreen(
                     }
                 }
             }
+                        }
             }
 
             item {
@@ -504,6 +701,23 @@ fun SettingsScreen(
             }
 
             item {
+            // ================================================== 4.5 日志（参考 KernelSU 导出诊断）
+            HyperSectionTitle(stringResource(R.string.section_log))
+            HyperCard {
+                HyperNavRow(
+                    title = stringResource(R.string.log_row_title),
+                    summary = stringResource(R.string.log_row_summary, HyperLog.RETENTION_DAYS),
+                    onClick = {
+                        haptics.tick()
+                        HyperLog.i("UI", "open log dialog")
+                        showLogDialog = true
+                    },
+                )
+            }
+            }
+
+            item {
+            ModuleGateBox(enabled = moduleActive) {
             // ================================================== 5. 底部操作
             // 只保留「恢复默认参数」；重启入口统一在概览页右上角菜单。
             // 文字用危险红（SonyPods 警示红 #FF5A52），提示这是破坏性操作。
@@ -516,6 +730,7 @@ fun SettingsScreen(
                 contentColor = HyperDanger,
                 onClick = { confirmReset = true },
             )
+                        }
             }
         }
         }
@@ -590,6 +805,141 @@ fun SettingsScreen(
                     )
                 }
             }
+        }
+
+        // 日志对话框：1:1 参考 KernelSU SendLogDialog 的结构——
+        // 只保留居中标题 + 卡片内两行纯标题动作（导出 / 清除）+ 底部整宽取消按钮，去掉多余说明文字。
+        val logDialogContent: @Composable () -> Unit = {
+            Text(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 24.dp, bottom = 12.dp),
+                text = stringResource(R.string.log_dialog_title),
+                fontSize = MiuixTheme.textStyles.title4.fontSize,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            GlassCard(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                insideMargin = PaddingValues(0.dp),
+            ) {
+                ArrowPreference(
+                    title = stringResource(R.string.log_export),
+                    summary = null,
+                    onClick = {
+                        haptics.clickPrimary()
+                        showLogDialog = false
+                        HyperLog.i("Log", "user tapped export logs")
+                        logExportLauncher.launch(HyperLog.defaultZipName())
+                    },
+                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .background(MiuixTheme.colorScheme.dividerLine),
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.log_clear),
+                    summary = null,
+                    onClick = {
+                        haptics.tick()
+                        // 先收起主日志框再弹确认框；取消确认时再回到主日志框。
+                        showLogDialog = false
+                        confirmClearLogs = true
+                    },
+                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
+            GlassDialogButton(
+                onClick = {
+                    haptics.tick()
+                    showLogDialog = false
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 24.dp)
+                    .padding(horizontal = 24.dp),
+            ) {
+                Text(stringResource(android.R.string.cancel), style = MiuixTheme.textStyles.button)
+            }
+        }
+
+        val confirmClearLogDialogContent: @Composable () -> Unit = {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlassDialogButton(
+                    onClick = {
+                        confirmClearLogs = false
+                        showLogDialog = true
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(android.R.string.cancel)) }
+                GlassDialogButton(
+                    onClick = {
+                        haptics.tick()
+                        confirmClearLogs = false
+                        scope.launch(Dispatchers.IO) {
+                            HyperLog.clear(context)
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(context, R.string.log_toast_cleared, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text(text = stringResource(R.string.log_clear), color = HyperDanger) }
+            }
+        }
+
+        GlassDialog(
+            show = showLogDialog,
+            onDismissRequest = { showLogDialog = false },
+            backdrop = dialogBackdrop,
+            insideMargin = androidx.compose.ui.unit.DpSize(0.dp, 0.dp),
+        ) { logDialogContent() }
+
+        if (dialogBackdrop != null) {
+            GlassDialog(
+                show = confirmClearLogs,
+                onDismissRequest = { confirmClearLogs = false },
+                backdrop = dialogBackdrop,
+                title = stringResource(R.string.log_clear),
+                summary = stringResource(R.string.log_clear_confirm_summary),
+            ) { confirmClearLogDialogContent() }
+        } else {
+            WindowDialog(
+                show = confirmClearLogs,
+                title = stringResource(R.string.log_clear),
+                summary = stringResource(R.string.log_clear_confirm_summary),
+                onDismissRequest = { confirmClearLogs = false },
+                onDismissFinished = {},
+            ) { confirmClearLogDialogContent() }
+        }
+    }
+}
+
+@Composable
+private fun ModuleGateBox(enabled: Boolean, content: @Composable () -> Unit) {
+    Box(modifier = if (enabled) Modifier else Modifier.alpha(0.4f)) {
+        // LazyColumn 的 item 会把多个子项纵向排列，Box 会把标题与卡片叠在左上角；
+        // 用 Column 保持原有的「标题在上、卡片在下」排布，外层 Box 仅用于叠放透明点击遮罩。
+        Column { content() }
+        if (!enabled) {
+            // 透明可点击遮罩盖在最上层吃掉全部点击（不吞纵向滑动，列表仍可滚动查看）。
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        enabled = true,
+                        onClick = {},
+                    ),
+            )
         }
     }
 }

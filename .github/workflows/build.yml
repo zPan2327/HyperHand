@@ -164,22 +164,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: module/out/HyperHand.apk
-          generate_release_notes: true
-          body: |
-            HyperHand ${{ steps.apk.outputs.version_name }}（versionCode ${{ steps.apk.outputs.version_code }}）
-
-            三组功能：音量键映射（短按 / 长按 / 双击 / 连按 → 媒体与音量动作）、
-            底部下滑单手模式增强、桌面快捷菜单不松手滑选。
-
-            本次改动：
-            - 修复主题页切换「预测性返回手势」开关时页面内容跳一下（重建 Activity 首帧缺窗口 insets）；
-            - 震动补全：页面触顶/触底边界震动、菜单/对话框/数字滚轮/关于页可点击项/概览统计卡/底栏；
-            - 概览「单手模式增强 / 快捷菜单滑选」卡片直接锚点跳到设置对应分区；
-            - 主题页按样板重做（浅色/深色预览卡、跟随系统、悬浮底栏、预测性返回手势、横移返回手势）；
-            - 修复关于页顶栏模糊、主题页滚动边缘效果。
-
-            升级后请在「概览」页点右上角重启按钮并勾选全部作用域（或重启手机），否则新代码不会注入。
-            与 3.5.3 使用同一签名，可直接覆盖安装。
+          # 发布说明统一取仓库根目录 tag.md，发布前先审核该文件内容。
+          body_path: tag.md
           prerelease: ${{ contains(steps.apk.outputs.version_name, 'beta') }}
           make_latest: ${{ contains(steps.apk.outputs.version_name, 'beta') && 'false' || 'true' }}
 
@@ -205,18 +191,5 @@ jobs:
           token: ${{ env.MODULE_REPO_TOKEN }}
           tag_name: ${{ steps.apk.outputs.version_code }}-${{ steps.apk.outputs.version_name }}
           name: HyperHand ${{ steps.apk.outputs.version_name }}
-          body: |
-            HyperHand ${{ steps.apk.outputs.version_name }}（versionCode ${{ steps.apk.outputs.version_code }}）
-
-            三组功能：音量键映射（短按 / 长按 / 双击 / 连按 → 媒体与音量动作）、
-            底部下滑单手模式增强、桌面快捷菜单不松手滑选。
-
-            本次改动：修复主题页切换「预测性返回手势」开关重建 Activity 时页面内容跳一下；
-            震动补全（边界 rebound / 菜单对话框 / 数字滚轮 / 关于页可点击项 / 概览统计卡 / 底栏）；
-            概览统计卡锚点跳转设置分区；主题页按样板重做（浅色/深色预览卡、跟随系统、悬浮底栏、预测性/横移返回手势）；
-            修复关于页顶栏模糊、主题页滚动边缘效果。
-            升级后请在概览页重启全部作用域（或重启手机）。
-
-            需要支持 libxposed API 102 的框架（Vector / 新版 LSPosed）。
-            作用域：`system`（按键映射）、`com.android.systemui`、`com.miui.home`。
+          body_path: tag.md
           files: module/out/HyperHand.apk

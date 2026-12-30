@@ -21,6 +21,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import io.github.zpan2327.hyperhand.theme.LocalSkBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -242,7 +244,13 @@ fun SkAppPickerScreen(
     ) { padding, behavior ->
         // 独立窗口时代页面底色由 Window 提供；并入 NavDisplay 后页面必须自己铺满不透明背景，
         // 否则转场或停稳时都会透出栈中下一层页面。
-        Box(Modifier.fillMaxSize().hyperSkBackground()) {
+        val appPickerBackdrop = LocalSkBackdrop.current
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(if (appPickerBackdrop != null) Modifier.layerBackdrop(appPickerBackdrop) else Modifier)
+                .hyperSkBackground(),
+        ) {
             AppPickerScreen(
             selected = selectedSet,
             onToggle = { pkg ->

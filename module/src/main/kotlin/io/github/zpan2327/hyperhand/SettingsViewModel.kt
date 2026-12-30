@@ -84,6 +84,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val _values = MutableStateFlow(load(app))
     val values: StateFlow<SettingsValues> = _values.asStateFlow()
 
+    @Volatile private var lastCommitLogAt = 0L
+
     /** 改一个值并立即提交（等同旧的 `markDirty()` → `save()`）。 */
     fun edit(block: (SettingsValues) -> SettingsValues) {
         _values.update(block)
@@ -146,6 +148,18 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             app.sendBroadcast(intent)
         } catch (t: Throwable) {
             // 与旧实现一致：广播发不出去不影响本地状态（下一次改动会再发一遍）。
+            HyperLog.w("Settings", "send ACTION_SET broadcast failed", t)
+        }
+        // 拖动数值时 edit 会高频触发，限流为最多每 1.5s 记一条关键参数快照，避免日志刷屏。
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastCommitLogAt >= 1500L) {
+            lastCommitLogAt = now
+            HyperLog.i(
+                "Settings",
+                "commit: enabled=${v.enabled}, slide=${v.slideEnabled}, mode=${v.mode}, " +
+                    "zone=${v.zoneDp}dp/ratio=${v.zoneRatio}, width=${v.widthRatio}, minDy=${v.minDyDp}, minVel=${v.minVelDp}, " +
+                    "blur=${v.blurBg}/${v.blurRadiusDp}, anim=${v.animScale}/curve${v.animCurve}, slideAngle=${v.slideAngleDeg}",
+            )
         }
     }
 
@@ -168,6 +182,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 恢复默认：数值与开关一次性重置（对应旧的 `applyDefaults()`），调用方负责再 `commit()`。 */
     fun resetDefaults() {
+        HyperLog.i("Settings", "resetDefaults to preset natural")
         val natural = Cfg.MODE_NATURAL
         val preset = Cfg.preset(natural)
         _values.value = _values.value.copy(

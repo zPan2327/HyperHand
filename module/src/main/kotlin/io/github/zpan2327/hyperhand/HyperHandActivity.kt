@@ -234,9 +234,14 @@ class HyperHandActivity : ComponentActivity() {
         val bgColor = when {
             ThemePrefs.colorMode(this) == ThemePrefs.COLOR_AURORA ->
                 if (bgNight) 0xFF0E1014.toInt() else 0xFFF7F8FC.toInt()
-            bgNight -> 0xFF000000.toInt()
+            bgNight -> if (ThemePrefs.pureBlack(this)) 0xFF000000.toInt() else 0xFF242424.toInt()
             else -> 0xFFF7F7F7.toInt()
         }
+        HyperLog.init(applicationContext)
+        val appVer = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrDefault("?")
+        HyperLog.i("App", "Activity onCreate (cold=${savedInstanceState == null}, version=$appVer, model=${android.os.Build.MODEL}, sdk=${android.os.Build.VERSION.SDK_INT})")
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bgColor))
         // 所有二级页面都走 Activity 内的 Miuix NavDisplay 转场，不再需要系统窗口动画；
         // 关掉 Activity 转场后，主题页切换预测性返回时的原地重建也不会出现窗口缩放/淡入的“抖动”。
@@ -256,6 +261,8 @@ class HyperHandActivity : ComponentActivity() {
             }
         }
 
+        overviewVmRef = overviewVm
+        ModuleStatusEvaluator.ensureRegistered(applicationContext)
         pushState(overviewVm)
         // 开关在别处被改动时要跟上。盯 Settings.Global 的**真实写入**而不是保存广播：
         // 保存是异步广播，App 发完立刻读往往还是旧值。
@@ -300,21 +307,56 @@ class HyperHandActivity : ComponentActivity() {
      * 属于宿主业务，暂不搬过来 —— 所以本入口在「LSPosed 已禁用但旧心跳仍在」的
      * 边界情况下可能显示得比实际乐观，正式切换入口前要一并补上。
      */
-    private fun pushState(vm: OverviewViewModel) {
-        val cfg = Cfg.get(this)
-        val alive = maxOf(
-            Cfg.aliveTs(this, Cfg.K_ALIVE_SYSUI),
-            Cfg.aliveTs(this, Cfg.K_ALIVE_LAUNCHER),
-        )
-        // 注意：这里**不能**用 cfg.enabled 判断"模块是否启用"。
-        // cfg.enabled 是「单手模式增强」这个功能开关（K_ENABLED 历史上承载的就是它），
-        // 关掉它模块照样在跑，但之前的写法会直接把状态降到 0 → 概览页显示"模块未启用"。
-        // 是否"已在运行"只由心跳决定。
-        val status = when {
-            alive > 0 -> 2
-            else -> 1
+    private val statusMainHandler = Handler(Looper.getMainLooper())
+    private val statusEvaluating = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var overviewVmRef: OverviewViewModel? = null
+    @Volatile private var lastLoggedStatus = -99
+    @Volatile private var lastLoggedStatusDetail = ""
+
+    private val statusRefreshRunnable = object : Runnable {
+        override fun run() {
+            overviewVmRef?.let { pushState(it) }
+            statusMainHandler.postDelayed(this, 5_000L)
         }
-        vm.update(status, cfg.enabled, cfg.slideEnabled)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        statusMainHandler.removeCallbacks(statusRefreshRunnable)
+        statusMainHandler.postDelayed(statusRefreshRunnable, 5_000L)
+        overviewVmRef?.let { pushState(it) }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        statusMainHandler.removeCallbacks(statusRefreshRunnable)
+    }
+
+    /**
+     * 刷新概览状态卡：四条件判定（HyperOS 3/4、LSPosed API 102、模块已启用、三作用域勾选生效）
+     * 涉及 LSPosed 数据库读取与各进程广播往返，放到后台线程执行，避免阻塞主线程。
+     */
+    private fun pushState(vm: OverviewViewModel) {
+        overviewVmRef = vm
+        val cfg = Cfg.get(this)
+        if (!statusEvaluating.compareAndSet(false, true)) return
+        val app = applicationContext
+        Thread {
+            val (status, detail) = try {
+                ModuleStatusEvaluator.evaluate(app)
+            } catch (t: Throwable) {
+                OverviewViewModel.STATUS_TIMEOUT to "evaluate error: $t"
+            }
+            statusMainHandler.post {
+                statusEvaluating.set(false)
+                if (status != lastLoggedStatus || detail != lastLoggedStatusDetail) {
+                    lastLoggedStatus = status
+                    lastLoggedStatusDetail = detail
+                    HyperLog.i("Status", "overview status=$status ($detail)")
+                }
+                vm.update(status, cfg.enabled, cfg.slideEnabled)
+            }
+        }.start()
     }
 }
 
@@ -360,7 +402,6 @@ private fun HyperHandApp(
         if (clickTarget != null && pagerState.settledPage == clickTarget) clickTarget = null
     }
     val scope = rememberCoroutineScope()
-    val haptics = rememberHyperHaptics()
     // 概览页统计卡 → 设置页对应分区锚点（消费后清空，允许再次点击同一张卡）。
     var settingsTarget by remember { mutableStateOf<SettingsSection?>(null) }
     // 主界面停在设置页 / 关于页时，系统返回先回到概览页，而不是直接退出桌面。
@@ -447,6 +488,9 @@ private fun HyperHandApp(
                                 onOpenTheme = { backStack.add(RouteTheme) },
                                 scrollTarget = settingsTarget,
                                 onScrollTargetConsumed = { settingsTarget = null },
+                                // 锚点先切页、等切页停稳后再滚：滚动与切页动画错开，落点才准。
+                                active = pagerState.currentPage == 1 && !pagerState.isScrollInProgress,
+                                moduleActive = overview.status == OverviewViewModel.STATUS_ACTIVE,
                             )
 
                             else -> AboutScreen(
@@ -464,7 +508,6 @@ private fun HyperHandApp(
                             items = rememberHyperIosNavItems(),
                             selectedIndex = navIndex,
                             onItemClick = { target ->
-                                haptics.tick()
                                 clickTarget = target
                                 navIndex = target
                                 scope.launch {
@@ -487,7 +530,6 @@ private fun HyperHandApp(
                             selectedIndex = navIndex,
                             onItemClick = { target ->
                                 // 先落选中态、再动页面：跨页跳转时指示器一步到位，不经过中间页。
-                                haptics.tick()
                                 clickTarget = target
                                 navIndex = target
                                 scope.launch {

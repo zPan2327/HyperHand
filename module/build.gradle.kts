@@ -1,4 +1,7 @@
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 plugins {
     id("com.android.application")
@@ -20,13 +23,18 @@ plugins {
 //   已发布正式版 2.9.10 (20910) < beta (29903) < 正式版 3.0.2 (30002)
 // 于是测试版能覆盖安装到正式版上，正式版发布后也能把测试版顶掉。
 // ===========================================================================
-val defaultVersionName = "3.6.1"
+val defaultVersionName = "3.6.2"
 
 fun fromEnvOrProperty(name: String): String? =
     providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
         ?: providers.gradleProperty(name).orNull?.takeIf { it.isNotBlank() }
 
 val versionNameValue = fromEnvOrProperty("VERSION_NAME") ?: defaultVersionName
+
+// APK 编译时间（给概览页「编译时间」展示用，代表作者打包出 APK 的时刻而非用户安装时刻）。
+// 默认取本机编译时刻；支持 BUILD_TIME 环境变量 / -PBUILD_TIME=... 显式指定以便 CI 可复现构建。
+val buildTimeValue: String = fromEnvOrProperty("BUILD_TIME")
+    ?: SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
 
 val derivedVersionCode: Int = run {
     val match = Regex("""^(\d+)\.(\d+)\.(\d+)(-beta\.(\d+))?$""").matchEntire(versionNameValue)
@@ -82,7 +90,10 @@ val derivedVersionCode: Int = run {
 //   跟随系统、导航/悬浮底栏、预测性返回手势、横移返回手势；修复关于页顶栏模糊）。
 // 3.6.1 = 30601（修复切换预测性返回开关重建 Activity 时首帧缺窗口 insets 导致页面内容跳一下：
 //   HyperScaffold 记住每个页面 insets 正常时的顶栏高度，在 Activity 预热窗口内顶住首帧）。
-val minVersionCode = 30601
+// 3.6.2 = 30602（严格四条件「模块已激活」判定与未激活 UI 门控、7 天滚动日志与 KernelSU 式导出/清除、
+//   极黑模式；修复关于页渐变、锚点跳转平滑化、触顶/底改 miuix 官方震动、完整 HyperOS 版本号与编译时间、
+//   概览冷启动不再先闪未启用）。
+val minVersionCode = 30602
 
 val versionCodeValue = fromEnvOrProperty("VERSION_CODE")?.toIntOrNull()
     ?: maxOf(derivedVersionCode, minVersionCode)
@@ -158,6 +169,7 @@ android {
         targetSdk = 36
         versionCode = versionCodeValue
         versionName = versionNameValue
+        buildConfigField("String", "BUILD_TIME", "\"$buildTimeValue\"")
 
         externalNativeBuild {
             cmake {
@@ -226,6 +238,7 @@ android {
     // Compose 界面（迁移期只用于新增的 compose 包，原有 Java 界面不变）。
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {

@@ -8,12 +8,13 @@
 
 目前模块适配了os4的rust桌面，不保证所有机型和版本可用，如有bug 请到Issues反馈。
 
-在小米HyperOS 3/4（Android 16+）上提供三组功能：把音量键映射成媒体/音量动作（3.3.5 起），
+在小米 HyperOS 3 / 4（Android 16 / 17）上提供三组功能：把音量键映射成媒体/音量动作（3.3.5 起），
 底部下滑触发单手模式，长按桌面图标后滑动选中菜单项（3.3.0 起）。
 三者都只改触发与交互层，系统原有的动画、布局、窗口行为保持不变。
-界面语言跟随系统，支持简体中文、繁體中文与 English（3.4.7 起）。
+界面语言跟随系统，支持简体中文、繁體中文与 English（3.4.7 起）；全界面基于 Compose + Miuix（Glass）构建。
+仅支持 HyperOS 3 / 4：其他系统下概览状态卡会直接显示红色「不支持的系统」。
 
-[![Android](https://img.shields.io/badge/Android-16%20·%20HyperOS%203-3DDC84?logo=android&logoColor=white)](#验证环境)
+[![Android](https://img.shields.io/badge/Android-16%20%2F%2017%20·%20HyperOS%203%20%2F%204-3DDC84?logo=android&logoColor=white)](#验证环境)
 [![libxposed API](https://img.shields.io/badge/libxposed%20API-102-orange)](#模块声明与-api-102)
 [![Requires](https://img.shields.io/badge/需要-Vector%20%2F%20LSPosed%EF%BC%88API%20102%EF%BC%89-8A2BE2)](#安装)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
@@ -78,6 +79,9 @@
 - **一键重启作用域（2.4 起，3.3.5 起加入系统框架）**：概览页右上角可直接重启系统框架 / SystemUI / 桌面进程让钩子重新注入，省掉重启手机；有 root 走 `killall`，没有 root 时自动退回让 SystemUI 自行重启（persistent 进程会被系统拉起）。
 - **界面语言（3.4.7）**：跟随系统（默认）/ 简体中文 / 繁體中文 / English，在设置页最底部「个性化 → 语言」切换，全部界面文案已完成三语翻译；系统语言不在三者之列时显示简体中文。
 - **桌面快捷菜单 iOS 式滑选（3.3.0）**：长按图标弹菜单后手指不离开，滑到菜单项抬手即选中；菜单在上方或下方都可用，图标不会跟着动或漂移，命中项是浅灰按压态 + 系统「设置」边界反弹同款震动。菜单开着点图标可直接打开 App，点菜单项不会误触底下的图标。实现与真机验证细节见 [`docs/桌面快捷菜单滑动选择.md`](docs/桌面快捷菜单滑动选择.md)。
+- **严格四条件激活状态与未激活门控（3.6.2）**：只有同时满足 ① HyperOS 3 / 4、② libxposed **API 102**、③ 模块已在 LSPosed 启用、④ `system` / `com.android.systemui` / `com.miui.home` 三个作用域全部勾选并实际注入运行，概览状态卡才显示绿色「模块已激活」（其他系统显示红色「不支持的系统」）。非「已激活」状态下，概览功能统计卡与设置页除「个性化」「日志」外的全部分区自动置灰不可点；冷启动默认沿用上次结论（首次默认已激活），不再每次启动闪一下未启用。
+- **外观与主题自定义**：主题页提供浅色/深色预览卡与「跟随系统」、彩色渐变玻璃「流光溢彩」、深色纯黑「极黑模式」、「悬浮底栏」样式（miuix Glass 默认 / iOS 液态玻璃）以及「预测性返回手势」「横移返回手势」开关。
+- **运行与异常日志（3.6.2）**：设置页新增「日志」分区，一键通过系统文件选择器导出诊断 zip（7 天滚动日志、模块 logcat 与崩溃日志、LSPosed 日志尾部、`getprop`、参数与主题配置快照、设备环境信息），支持二次确认后清除；滚动日志按 7 个自然日保留，单文件 4MB 分片、总量 32MB 上限自动清理。
 
 ## 界面
 
@@ -89,42 +93,41 @@
 打开开关才展开。
 
 视觉上参照 [SonyPods](https://github.com/Mercury000/SonyPods) 的版式、
-[Miuix](https://github.com/compose-miuix-ui/miuix) 的组件规格和
+[Miuix](https://github.com/compose-miuix-ui/miuix)（OS4 Glass 组件）的组件规格和
 [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) 的液态玻璃结构：
-折叠式大标题栏（title1 32sp → 收起后 title3 20sp）、`#F7F7F7` 底色、
-16dp 圆角白卡、14sp 加粗分段标题、17sp 行标题 + 14sp 摘要，强调色 `#3482FF`，深色模式跟随系统。
-数值直接显示在行右侧，点开用滑杆改，改动即时保存。
+折叠式大标题栏、20dp 圆角玻璃卡片、14sp 分段标题、次级色行摘要，支持浅色、深色（默认 `#242424`）与纯黑极黑模式。
 
-浅色（默认）：
+浅色：
 
-| 概览 | 快捷菜单滑选 | 关于 |
-|---|---|---|
-| ![概览](docs/screenshots/overview-light.png) | ![滑选设置](docs/screenshots/slide-light.png) | ![关于](docs/screenshots/about-light.png) |
+| 概览 | 快捷菜单滑选 | 主题 | 关于 |
+|---|---|---|---|
+| ![概览](docs/screenshots/overview-light.png) | ![滑选设置](docs/screenshots/slide-light.png) | ![主题](docs/screenshots/theme-light.png) | ![关于](docs/screenshots/about-light.png) |
 
 <details><summary>深色模式</summary>
 
-| 概览 | 快捷菜单滑选 | 关于 |
-|---|---|---|
-| ![概览](docs/screenshots/overview-dark.png) | ![滑选设置](docs/screenshots/slide-dark.png) | ![关于](docs/screenshots/about-dark.png) |
+| 概览 | 快捷菜单滑选 | 主题 | 关于 |
+|---|---|---|---|
+| ![概览](docs/screenshots/overview-dark.png) | ![滑选设置](docs/screenshots/slide-dark.png) | ![主题](docs/screenshots/theme-dark.png) | ![关于](docs/screenshots/about-dark.png) |
 
 </details>
 
-设计稿来源与逐条 token 对照见 [docs/设计稿对照.md](docs/设计稿对照.md)。设置页与主页是原生 View，
-智能按键映射的各页面用 Compose + Miuix，两者都通过原生 Activity 承载。
+设计稿来源与逐条 token 对照见 [docs/设计稿对照.md](docs/设计稿对照.md)。概览、设置、关于、主题、智能按键映射与引用页
+现已全部统一为 **Compose + Miuix（Glass）**，在同一个 `HyperHandActivity` 内通过 `NavDisplay` 共享导航栈与转场动画，
+底部使用液态玻璃悬浮导航栏。
 
 ## 验证环境
 
 | 项目 | 值 |
 |---|---|
 | 机型 | Xiaomi 14（`houji`，23127PN0CC） |
-| 系统 | HyperOS 3 `OS3.0.305.0.WNCCNXM`，Android 16（SDK 36） |
+| 系统 | HyperOS 4 `4.0.2.0.XNCCNXM.D02`（Android 17，SDK 37）/ 早期版本验证过 HyperOS 3 `OS3.0.305.0.WNCCNXM`（Android 16，SDK 36） |
 | 导航 | 手势导航（`navigation_mode=2`），1200×2670 @480dpi |
-| Root | KernelSU + Zygisk（NeoZygisk） |
-| 注入 | Vector 2.2.1（LSPosed fork，包名 `org.lsposed.manager`） |
+| Root | KernelSU / Root `su` 可用 |
+| 框架 | 支持 libxposed API 102 的框架（LSPosed / Vector） |
 | 模块 | libxposed 现代 API 102（`module.prop` 里 `minApiVersion=102`） |
 
-> 本模块**只在小米 14（houji / Android 16 / HyperOS 3）上实测过**。其他小米 / 红米系机型
-> 理论上都可以使用，但不同机型的系统类名或方法名可能不同，钩子会静默失效（不会崩溃），
+> 本模块主要在**小米 14（houji，HyperOS 4 / Android 17，另测过 HyperOS 3）**上实测；非 HyperOS 3 / 4 系统会被判定为不支持。
+> 其他小米 / 红米系机型理论上都可以使用，但不同机型的系统类名或方法名可能不同，钩子会静默失效（不会崩溃），
 > 请自行测试。详见[已知限制](#已知限制)。
 
 ## 原理

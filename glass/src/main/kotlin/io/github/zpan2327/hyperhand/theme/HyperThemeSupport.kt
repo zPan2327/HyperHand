@@ -38,6 +38,7 @@ object ThemePrefs {
     private const val K_NAV_STYLE = "nav_style"
     private const val K_PREDICTIVE_BACK = "predictive_back"
     private const val K_SWIPE_BACK = "swipe_back"
+    private const val K_PURE_BLACK = "pure_black"
 
     /** 浅色模式：强制浅色 + 纯色背景。 */
     const val COLOR_LIGHT = 0
@@ -100,6 +101,14 @@ object ThemePrefs {
         prefs(context).edit().putBoolean(K_SWIPE_BACK, enabled).apply()
     }
 
+    /** 极黑模式：深色下所有页面背景使用纯黑 #000000；默认关闭（统一 miuix 灰黑 #242424）。 */
+    fun pureBlack(context: Context): Boolean =
+        prefs(context).getBoolean(K_PURE_BLACK, false)
+
+    fun setPureBlack(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(K_PURE_BLACK, enabled).apply()
+    }
+
     /** 流光溢彩跟随系统深浅色；浅色 / 深色强制覆盖。 */
     fun isNight(context: Context, mode: Int = colorMode(context)): Boolean = when (mode) {
         COLOR_LIGHT -> false
@@ -113,6 +122,9 @@ object ThemePrefs {
 
 /** 当前颜色模式（[ThemePrefs.COLOR_*]），供 glass 模块页面绘制背景与同步组件主题。 */
 val LocalSkColorMode = staticCompositionLocalOf { ThemePrefs.COLOR_SYSTEM }
+
+/** 极黑模式开关状态（响应式），由模块 / glass 主题入口共同提供。 */
+val LocalPureBlack = staticCompositionLocalOf { false }
 
 /** 按键映射 / 引用页的页面内容背板，供 GlassDialog 等玻璃弹层采样。 */
 val LocalSkBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
@@ -132,7 +144,7 @@ fun HyperGlassTheme(content: @Composable () -> Unit) {
     val controller = remember(night) {
         ThemeController(if (night) ColorSchemeMode.Dark else ColorSchemeMode.Light)
     }
-    CompositionLocalProvider(LocalSkColorMode provides mode) {
+    CompositionLocalProvider(LocalSkColorMode provides mode, LocalPureBlack provides ThemePrefs.pureBlack(context)) {
         MiuixTheme(controller = controller, content = content)
     }
 }
@@ -142,13 +154,15 @@ fun HyperGlassTheme(content: @Composable () -> Unit) {
  * - 浅色模式取与主界面一致的 `#F7F7F7`（主界面 `HyperColors.bg` 同值）。Miuix 浅色
  *   `colorScheme.background` 是纯白 `#FFFFFF`，而默认 `GlassCard` 也是近纯白，两者叠在
  *   一起卡片会完全消失在背景里；换成浅灰底后卡片层次与主界面设置页一致。
- * - 深色模式沿用 Miuix 的 background（卡片与其有明暗差，原本就正常）。
+ * - 深色模式默认沿用 Miuix 的灰黑 background（#242424），开启「极黑模式」后统一为纯黑 #000000。
  */
 @Composable
 fun hyperSkBackgroundColor(): Color {
     val base = MiuixTheme.colorScheme.background
     if (LocalSkColorMode.current == ThemePrefs.COLOR_AURORA) return base
-    return if (base.luminance() >= 0.5f) Color(0xFFF7F7F7) else base
+    if (base.luminance() >= 0.5f) return Color(0xFFF7F7F7)
+    // 深色统一：默认 miuix 灰黑（#242424），开启极黑模式后纯黑（#000000），与主界面完全一致。
+    return if (LocalPureBlack.current) Color(0xFF000000) else base
 }
 
 /**

@@ -246,14 +246,16 @@
     <string name="ov_010">Module version</string>
     <string name="ov_011">Scopes</string>
     <string name="ov_012">System framework system (key mapping)\nSystem UI com.android.systemui\nLauncher com.miui.home</string>
-    <string name="ov_013">Installed</string>
+    <string name="ov_013">Built</string>
     <string name="ov_014">Every setting lives in Settings; changes apply immediately.</string>
     <string name="ov_015">Unknown</string>
+    <string name="ov_unsupported">Unsupported OS</string>
+    <string name="ov_unsupported_summary">Only HyperOS 3 and 4 are supported</string>
     <string name="ov_016">Module active</string>
     <string name="ov_017">Hook is live in System UI</string>
     <string name="ov_018">Module not enabled</string>
     <string name="ov_019">Master switch off</string>
-    <string name="ov_020">Not enabled in LSPosed, or the scope was not injected</string>
+    <string name="ov_020">Enable in LSPosed (API 102) and check all 3 scopes</string>
     <string name="ov_021">Unknown</string>
 
     <!-- 关于页 -->
@@ -334,7 +336,21 @@
     <string name="section_nav">Navigation</string>
     <string name="theme_preview_light">Light</string>
     <string name="theme_preview_dark">Dark</string>
+    <string name="section_log">Logs</string>
+    <string name="log_row_title">Runtime and error logs</string>
+    <string name="log_row_summary">Records failures and host environment info, rolling %1$d-day retention</string>
+    <string name="log_dialog_title">Logs</string>
+    <string name="log_export">Export logs</string>
+    <string name="log_clear">Clear logs</string>
+    <string name="log_clear_confirm_summary">Delete all saved rolling logs on this device? This cannot be undone.</string>
+    <string name="log_toast_exporting">Preparing log bundle…</string>
+    <string name="log_toast_export_ok">Log bundle exported</string>
+    <string name="log_toast_export_fail">Failed to export log bundle</string>
+    <string name="log_toast_cleared">Logs cleared</string>
     <string name="row_follow_system">Follow system</string>
+    <string name="theme_follow_system_summary">Automatically switch light and dark mode with system</string>
+    <string name="theme_pure_black">Pure black mode</string>
+    <string name="theme_pure_black_summary">Use pure black backgrounds in dark mode</string>
     <string name="row_floating_navbar">Floating navigation bar</string>
     <string name="row_predictive_back">Predictive back gesture</string>
     <string name="row_predictive_back_summary">Enable support for predictive back gestures</string>

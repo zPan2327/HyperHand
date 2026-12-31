@@ -2,43 +2,46 @@
 
 > **[简体中文](USAGE.md)｜[English](USAGE_EN.md)**
 >
-> Applies to 3.4.x and later. For internals (gesture algorithm, hook points, the full parameter
-> table) see [README](../README_EN.md); for release notes see [CHANGELOG](../CHANGELOG.md).
+> Applies to HyperHand 3.6.2. For the full parameter table see [可配置参数.md](可配置参数.md) (Chinese),
+> for the project overview see [README](../README_EN.md).
 
-HyperHand is an LSPosed module for Xiaomi phones (HyperOS / MIUI, Android 13+). It does three things.
-So far it has only been fully tested on the Xiaomi 14 with HyperOS 3 (Android 16); other devices and
-OS versions may need adaptation:
+HyperHand is an LSPosed module for **HyperOS 3 / 4** with three features:
 
 | Feature | In one line |
 |---|---|
 | One-handed mode enhancement | A larger, more forgiving swipe-down zone at the bottom edge |
-| Volume-key mapping | Map volume key short / long / double / multi press to media and volume actions |
-| Launcher menu slide-select | Hold an icon, drag to a menu item, release to pick it |
+| Launcher menu slide-select | Hold an icon, drag to a menu item, release to select it |
+| Volume-key mapping | Map volume key short / long / double / repeat presses to media actions |
 
 ---
 
 ## 1. Install and enable
 
-1. Make sure your framework supports **libxposed API 102** — Vector 2.x or a recent LSPosed.
-   Older LSPosed 1.9.x only goes up to 101 and will silently ignore this module.
-2. Install the APK, then **enable HyperHand** in your framework and select the scopes you need:
-   - `system` (system framework / `system_server`): required for key mapping;
-   - `com.android.systemui`: required for one-handed mode enhancement;
-   - `com.miui.home`: required for launcher slide-select and gesture arbitration.
-
-   The module currently uses `staticScope=false`, so scopes are not forcibly selected for you.
-3. Inject the new code:
+1. Make sure the system is **HyperOS 3 / 4** and the framework supports **libxposed API 102**
+   (Vector 2.x or a recent LSPosed; LSPosed 1.9.x only has API 101 and ignores this module).
+2. Install the APK, **enable HyperHand** in the framework and select **all three scopes**:
+   - `system` (system framework / `system_server`): volume-key mapping;
+   - `com.android.systemui`: one-handed mode enhancement and the pull-down panel gesture;
+   - `com.miui.home`: launcher menu slide-select and gesture arbitration.
+3. Restart the three processes or simply reboot the phone so the new code is injected:
 
    ```bash
-   adb shell am crash com.android.systemui   # restart System UI
-   adb shell am crash com.miui.home          # restart Launcher (needed by slide-select)
+   adb shell am crash com.android.systemui
+   adb shell am crash com.miui.home
+   # the system scope loads together with the system framework (soft reboot or full reboot)
    ```
 
-   No adb? Just reboot the phone.
+4. Open HyperHand. The bottom tabs are **Overview / Settings / About**.
 
-The app has three tabs at the bottom — **Overview / Settings / About**. Ordinary settings are saved and
-applied immediately; key-mapping rules must be saved in the editor. Root is not needed for daily use,
-except for the optional "Restart scopes" action.
+**About "Module active"**: the status card turns green only when ① the system is HyperOS 3 / 4,
+② the framework is libxposed API 102, ③ the module is enabled in LSPosed, and ④ all three scopes are
+selected and injected. Otherwise it shows "Module not enabled" or a red "Unsupported system" card, and all
+settings except Personalisation and Logs are greyed out and disabled. The app re-checks every 5 seconds
+while in the foreground.
+
+Root is not needed for daily use; only "Restart scopes" (top-right menu on Overview) and reading the
+LSPosed config need root. Ordinary settings are saved and applied immediately; key-mapping rules must be
+saved in the editor.
 
 ---
 
@@ -46,124 +49,156 @@ except for the optional "Restart scopes" action.
 
 **How**: swipe down from the bottom edge of the screen.
 
-- The trigger zone is **56dp** tall by default — wider than the system's 25dp, so most of what your
-  thumb can reach is inside it.
-- Both slow drags and quick flicks work: slow drags need "long enough + a clean path", quick flicks
-  are judged by peak velocity. Each path computes its own confidence score.
-- Swiping down from **above** the zone, or from the status bar, still opens the notification / control
-  centre — the module steps aside for the system gesture.
+- The trigger zone reaches from the bottom edge up to the dock (about 15% of screen height) by default;
+  advanced parameters let you use a fixed height, crop the width or shift it left / right.
+- Both quick flicks and slow drags work: quick flicks use peak velocity, slow drags need "long enough + a
+  clean path", and each path computes its own confidence score.
+- With "Require reaching the bottom edge" on, a gesture that stops short is treated as a page scroll.
 
-**Three trigger modes** (Settings → Trigger style):
+**Three trigger modes** (Settings → One-handed mode enhancement → Trigger mode):
 
 | Mode | Feel |
 |---|---|
-| Natural | Velocity + distance combined; the default |
+| Natural | Velocity and distance combined; the default |
 | Sensitive | Lower thresholds, a light flick is enough |
 | Anti-mistouch | Higher thresholds; scrolling near the bottom stays reliable |
 
-**Leaving one-handed mode**: tap above the shrunken area, swipe up on the capsule, or let it time out —
-all native behaviour, the module doesn't rewrite it.
+**Common switches**:
 
-**Appearance**: Settings → "Blurred wallpaper background" swaps the backdrop for a blurred wallpaper
-with adjustable radius and dim. "Debug → Preview overlay" enters one-handed mode immediately so you can
-see the result.
+- **Blurred wallpaper background**: replaces the off-white mask above one-handed mode with a blurred
+  wallpaper (radius and dim under advanced parameters; live wallpapers are not supported).
+- **Swipe down to open panel**: in one-handed mode, swipe down anywhere on the blurred area to open the
+  notification centre (left half) or control centre (right half) and exit one-handed mode automatically;
+  trigger distance and side are under advanced parameters.
+- **Show advanced parameters**: detection thresholds, trigger zone, appearance and animation (curve,
+  duration), panel gesture and arbitration, algorithm details. Collapsing only hides them; values are kept.
 
----
-
-## 3. Volume-key mapping
-
-**Turn it on**: Settings → "Key mapping" → enable the master switch.
-
-**Create a rule**: open "Rules and keys" → "New rule":
-
-1. **Trigger** — tap "Add trigger key", pick the physical key (volume up / volume down) and press type
-   (short / long / double / repeat) in the dialog, then confirm. Nothing is added until you confirm.
-2. **Action** — tap "Add action", pick the action (previous / next / play / pause / play-pause /
-   pass through).
-3. **Conditions** (optional) — add state conditions such as "app is playing" or "screen locked";
-   multiple conditions can be joined with AND / OR.
-4. Name it, set the priority, save.
-
-Each row in the list shows a switch on the right. **Long-press the row** for a menu: duplicate / delete.
-Deleting asks for confirmation.
-
-**Verify**: go back to the home screen and press the key. For long press, hold for at least 500ms —
-`adb shell input keyevent --longpress` only holds 300ms on some ROMs, which is not enough to trigger.
-
-**Two hidden things**:
-
-- Tap the footer line `HyperHand x.y.z · Key mapping` at the bottom of the list **5 times**
-  (less than 0.8s apart) to open **Status** — hook state, rule count, latest decision.
-- If you leave the editor with unsaved changes, it asks "Discard changes?".
-
-Matching: for the same key, rules are tried from highest priority down; the first one whose conditions
-all pass wins.
+**Exit**: tap above the shrunken area, swipe up on the capsule, or wait for the timeout — all native behaviour.
 
 ---
 
-## 4. Launcher menu slide-select
+## 3. Launcher menu slide-select
 
-**How**: long-press an icon on the home screen → keep your finger down → drag onto the target menu
-item → release to run it.
+**Turn it on**: Settings → Slide-select → enable "Enable long-press slide-select". **Restart the Launcher**
+after changing it (`adb shell am crash com.miui.home`).
 
-- It uses the native long-press menu; the module only takes over the "finger moving → release" part.
-- The angle threshold is generous by default, so diagonal drags still select. Turn off
-  "Enable slide-select" in Settings if you don't want it.
-- Restart the Launcher after changing it (`adb shell am crash com.miui.home`).
+**How**: long-press an icon → keep your finger down after the menu appears → slide onto the target item →
+lift to run it.
+
+- It uses the native long-press menu; the module only takes over the "finger moving → lift" part.
+- Works whether the menu opens above or below the icon; the icon does not move, and the hit item shows a
+  pressed state plus the system haptic.
+- Tunable: slide angle (`60°`), hit slop (`10dp`), minimum travel (`14dp`).
 
 ---
 
-## 5. Other settings
+## 4. Volume-key mapping
 
-| Where | What it does |
+**Turn it on**: Settings → Key mapping → enable "Enable key mapping" → "Rules and keys" → New rule.
+
+1. **Trigger**: pick the key (volume up / down) and press type (short / long / double / repeat); long-press
+   threshold and double-tap interval are adjustable.
+2. **Conditions** (optional): foreground app, app playing / running / paused, screen on / off, locked /
+   unlocked, charging, audio playback state, etc., combined with AND / OR.
+3. **Action**: previous / next / play / pause / play-pause / keep original.
+4. Name the rule, set its priority, enable it and tap **Save**.
+
+- Rules match by priority; each of the four press types looks for its own rule, so short and long presses
+  can be configured separately.
+- "Keep original" in a higher-priority rule still holds that slot; lower-priority rules do not take over.
+- Each row has an enable switch; **long-press the row** for duplicate / delete (delete asks for
+  confirmation). Leaving the editor with unsaved changes asks "Discard changes?".
+- Hidden entry: tap the version footer at the bottom of the key-mapping page **5 times** to open Status.
+- To verify a long press, hold for at least 500ms (`adb shell input keyevent --longpress` only holds 300ms
+  on some ROMs).
+
+---
+
+## 5. UI and settings
+
+**Overview**
+
+- Status card: Module active / Module not enabled / Unsupported system.
+- Two feature cards (One-handed mode enhancement, Slide-select): tap to jump to that section in Settings.
+- System info: device model, Android version, system version, screen, module version, scopes, build time.
+- Top-right restart menu (requires root): system framework (soft reboot), System UI, launcher, restart all.
+
+**Settings** (in order)
+
+| Section | Contents |
 |---|---|
-| Personalization → Language | Follow system (default) / 简体中文 / 繁體中文 / English; the UI refreshes immediately. Languages not listed fall back to Simplified Chinese |
-| Show advanced parameters | Expands thresholds, trigger zone, appearance and algorithm constants |
-| Restore defaults | Resets everything to the "Natural" preset; explicit values you set before are cleared too |
-| Restart scopes | Re-injects the hooks; requires root. Offers system framework, System UI and launcher |
-| About → Debug | Shows the last gesture's distance / velocity / confidence and why it was rejected |
+| Key mapping | Master switch, Rules and keys |
+| One-handed mode enhancement | Master switch, trigger mode, blurred wallpaper, swipe-down panel, show advanced parameters |
+| Slide-select | Master switch and the three slide parameters |
+| Personalisation | Language (follow system / 简体中文 / 繁體中文 / English), Theme |
+| Logs | Runtime and crash logs: export zip / clear; rolling logs kept for 7 days |
+| Bottom | Restore defaults (back to the Natural presets) |
+
+**Theme** (Personalisation → Theme)
+
+- Colour mode: Light / Dark / Follow system / Aurora (colourful gradient glass).
+- Pure black mode: pure `#000000` background in dark mode (unavailable while Aurora is on).
+- Navigation style: Default (OS4 Glass bar) / IOS (liquid-glass bar).
+- Back gestures: predictive back, edge-swipe back.
+
+**About**
+
+- Developer, source, credits, usage guide, licence.
+- Debug: runtime status, recent gesture (distance / velocity / confidence and rejection reason), preview
+  one-handed mode, exit one-handed mode, restart scopes.
 
 ---
 
 ## 6. FAQ
 
-**Q: Installed, but nothing happens.**
-Check in order: ① does the framework support libxposed API 102; ② is the module enabled;
-③ did you `am crash` System UI; ④ does `adb logcat -s HyperHand` show `attached to SystemUI`.
+**Q: Installed but nothing happens, or Overview says not active?**
+Check in order: ① is the system HyperOS 3 / 4; ② does the framework support libxposed API 102;
+③ is the module enabled; ④ are all three scopes `system`, `com.android.systemui`, `com.miui.home`
+selected; ⑤ were the processes restarted (`am crash com.android.systemui` / `am crash com.miui.home`,
+or a full reboot)?
 
 **Q: I wanted one-handed mode but got the notification centre.**
-Most likely the Launcher process wasn't restarted, so the gate isn't active. Run
-`adb shell am crash com.miui.home`.
+Most likely the Launcher was not restarted, so gesture arbitration is not active. Run
+`adb shell am crash com.miui.home`. To keep pulling notifications from the bottom area, turn off
+"Bottom area prefers one-handed mode" in advanced parameters.
 
 **Q: Slow drags trigger it too / I want it harder to trigger.**
-Switch to "Anti-mistouch", or raise the minimum confidence to 0.62–0.70 and the minimum distance to
-16–22dp under "Show advanced parameters". To disable the slow-drag path only, turn that switch off.
+Switch to "Anti-mistouch", or raise the confidence threshold and minimum distance in advanced parameters;
+turn off "Slow-drag detection" to disable the slow path only.
 
-**Q: The volume-key mapping doesn't work.**
-Open Status first: is the hook active, is the rule count right? Then check the rule's conditions —
-e.g. "selected app is playing" won't pass if that app isn't playing.
+**Q: Slide-select does not work.**
+Make sure "Enable long-press slide-select" is on and the Launcher was restarted
+(`am crash com.miui.home`); keep your finger down until the menu appears.
 
-**Q: Does it break swipe-up-to-home, recents, or the back gesture?**
-No. The module only observes touch events, never consumes them, and never changes any window's
-touchable region.
+**Q: Volume-key mapping does not work.**
+Make sure "Enable key mapping" is on and the `system` scope is active; then check the rule's conditions
+(e.g. "selected app is playing" fails if that app is not playing).
 
-More in the [README FAQ](../README.md#常见问题) (Chinese).
+**Q: Features did not change after upgrading the module.**
+Tap "Restart all" in the Overview top-right menu (requires root), or reboot the phone, so the new code is
+loaded.
+
+**Q: Does it affect swipe-up-for-home, recents or back gestures?**
+No. The module only observes touch events, never consumes them, and never changes any window's touchable
+region.
 
 ---
 
 ## 7. Reverting / uninstalling
 
-- **Temporarily disable**: turn off the relevant master switch (one-handed / key mapping / slide-select).
-  System behaviour comes back immediately.
-- **Reset everything**: Settings → "Restore defaults", or disable the module in your framework and reboot.
-- **Uninstall**: disable the module first, then uninstall the APK. Leftover `Settings.Global` keys
-  (prefix `oh_tuner_`) are harmless.
+- **Temporarily disable**: turn off the relevant master switch (key mapping / one-handed mode / slide-select).
+  System behaviour returns immediately; turning off slide-select needs a Launcher restart.
+- **Restore defaults**: "Restore defaults" at the bottom of Settings.
+- **Uninstall**: disable the module in the framework and reboot, then uninstall the APK. Leftover
+  `oh_tuner_*` settings keys are harmless.
+
+No system partition file is modified; OTA is unaffected.
 
 ---
 
 ## 8. Links
 
-- [README](../README_EN.md) — full feature tour, gesture algorithm, parameter table, build steps
+- [README](../README_EN.md) — features and requirements
+- [可配置参数.md](可配置参数.md) — full parameter table and tuning tips (Chinese)
 - [CHANGELOG](../CHANGELOG.md) — release notes
-- [MIT License](../LICENSE)
 - [Issues](https://github.com/zPan2327/HyperHand/issues)

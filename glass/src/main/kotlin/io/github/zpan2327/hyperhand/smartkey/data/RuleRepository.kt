@@ -38,7 +38,7 @@ class RuleRepository(private val context: Context) {
         } catch (t: Throwable) {
             // 配置损坏：返回空列表（安全默认），不崩溃。
         }
-        return result.sortedByDescending { it.priority }
+        return result.sortedByDescending { it.priority.value }
     }
 
     fun saveRules(rules: List<Rule>) {
@@ -119,7 +119,6 @@ class RuleRepository(private val context: Context) {
         val copy = src.copy(
             id = newId(),
             name = src.name + context.getString(R.string.sk_copy_suffix),
-            priority = src.priority - 1,
         )
         upsert(copy)
         return copy
@@ -137,14 +136,52 @@ class RuleRepository(private val context: Context) {
      */
     fun detectConflicts(): List<Conflict> {
         val enabled = loadRules().filter { it.enabled }
-        val groups = mutableMapOf<Pair<KeyType, PressType>, MutableList<String>>()
+        val groups = mutableMapOf<Pair<KeyType, PressType>, MutableList<Rule>>()
         for (rule in enabled) {
             for (m in rule.mappings) {
-                groups.getOrPut(m.key to m.press) { mutableListOf() }.add(rule.name)
+                groups.getOrPut(m.key to m.press) { mutableListOf() }.add(rule)
             }
         }
-        return groups.filter { it.value.size > 1 }
-            .map { (k, names) -> Conflict(k.first, k.second, names) }
+        // 两条规则的时间段完全不重叠（例如一条仅白天、一条仅夜晚）时不算冲突，
+        // 它们是互斥生效而不是互相抢占。
+        return groups.mapNotNull { (k, rules) ->
+            val names = mutableListOf<String>()
+            for (i in rules.indices) {
+                for (j in i + 1 until rules.size) {
+                    if (timeWindowsOverlap(rules[i], rules[j])) {
+                        if (rules[i].name !in names) names.add(rules[i].name)
+                        if (rules[j].name !in names) names.add(rules[j].name)
+                    }
+                }
+            }
+            if (names.size > 1) Conflict(k.first, k.second, names) else null
+        }
+    }
+
+    private fun timeWindowsOverlap(a: Rule, b: Rule): Boolean {
+        if (a.timeMode == TimeMode.ALL || b.timeMode == TimeMode.ALL) return true
+        if (a.timeMode == TimeMode.DAY && b.timeMode == TimeMode.NIGHT) return false
+        if (a.timeMode == TimeMode.NIGHT && b.timeMode == TimeMode.DAY) return false
+        if (a.timeMode == TimeMode.CUSTOM && b.timeMode == TimeMode.CUSTOM) {
+            return minutesOverlap(a.timeStartMinute, a.timeEndMinute, b.timeStartMinute, b.timeEndMinute)
+        }
+        // 白天/夜晚 与自定义区间：粗略视为有重叠（精确日出日落由引擎判断）
+        return true
+    }
+
+    private fun minutesOverlap(s1: Int, e1: Int, s2: Int, e2: Int): Boolean {
+        fun inRange(m: Int, s: Int, e: Int): Boolean =
+            if (s == e) true else if (s < e) m in s until e else (m >= s || m < e)
+        // 任取两个区间内的整点测试；跨零点区间用两个分段检查
+        val segs1 = segments(s1, e1)
+        val segs2 = segments(s2, e2)
+        return segs1.any { (a, b) -> segs2.any { (c, d) -> a < d && c < b } }
+    }
+
+    private fun segments(s: Int, e: Int): List<Pair<Int, Int>> = when {
+        s == e -> listOf(0 to 1440)
+        s < e -> listOf(s to e)
+        else -> listOf(s to 1440, 0 to e)
     }
 
     /**

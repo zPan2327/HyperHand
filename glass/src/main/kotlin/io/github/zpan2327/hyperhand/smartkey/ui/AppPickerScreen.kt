@@ -192,7 +192,7 @@ fun AppPickerScreen(
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
                     overscrollEffect = null,
                     // 卡片与屏幕边缘保持 16dp；上下 8dp 与其它页面一致。
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (pinnedApps.isNotEmpty()) {
@@ -230,17 +230,10 @@ fun AppPickerScreen(
     }
 }
 
-/** 分组标题：与 16dp 的卡片对齐（`SmallTitle` 默认 28dp 缩进在这里会缩进过深）。 */
+/** 分组标题：沿用页面统一的分组标题组件（与主设置页同度量）。 */
 @Composable
 private fun SkListGroupTitle(text: String) {
-    Text(
-        text = text,
-        style = MiuixTheme.textStyles.subtitle,
-        color = MiuixTheme.colorScheme.onBackgroundVariant,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 4.dp, top = 4.dp),
-    )
+    SkSectionTitle(text)
 }
 
 @Composable

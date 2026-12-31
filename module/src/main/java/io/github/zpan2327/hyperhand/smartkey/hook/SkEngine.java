@@ -233,7 +233,7 @@ final class SkEngine {
         seq.clearSlots();
         for (SkModel.Rule r : snap.rules) {
             if (!r.enabled) continue;
-            if (!conditionsMet(r)) continue;
+            if (!conditionsMet(r, ctx)) continue;
             if (!hasMappingForKey(r, seq.key)) continue;
             List<String> pkgs = collectPkgs(r);
             for (SkModel.Mapping m : mappingsFor(r, seq.key)) {
@@ -422,7 +422,13 @@ final class SkEngine {
 
     // ---- 条件求值 ----
 
-    private boolean conditionsMet(SkModel.Rule rule) {
+    private boolean conditionsMet(SkModel.Rule rule, Context ctx) {
+        // 规则级生效时间段（全天 / 仅白天 / 仅夜晚 / 自定义）：不满足直接跳过该规则，
+        // 让后面的低优先级规则有机会接管。时间窗与 AND/OR 条件相互独立。
+        if (!RuleTimeEvaluator.matches(rule.timeMode, rule.timeStart, rule.timeEnd,
+                System.currentTimeMillis(), ctx)) {
+            return false;
+        }
         if (rule.conditions == null || rule.conditions.isEmpty()) return true;
         boolean anyTrue = false;
         for (SkModel.Condition c : rule.conditions) {

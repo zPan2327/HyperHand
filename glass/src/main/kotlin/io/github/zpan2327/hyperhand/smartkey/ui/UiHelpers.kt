@@ -1,7 +1,6 @@
 package io.github.zpan2327.hyperhand.smartkey.ui
 
 import io.github.zpan2327.hyperhand.glass.HhIcons
-
 import io.github.zpan2327.hyperhand.glass.R
 import android.content.Context
 import androidx.compose.foundation.layout.Box
@@ -17,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.github.zpan2327.hyperhand.smartkey.data.ActionType
@@ -29,6 +27,8 @@ import io.github.zpan2327.hyperhand.smartkey.data.KeyType
 import io.github.zpan2327.hyperhand.smartkey.data.Logic
 import io.github.zpan2327.hyperhand.smartkey.data.PressType
 import io.github.zpan2327.hyperhand.smartkey.data.Rule
+import io.github.zpan2327.hyperhand.smartkey.data.PriorityLevel
+import io.github.zpan2327.hyperhand.smartkey.data.TimeMode
 import io.github.zpan2327.hyperhand.theme.LocalSkBackdrop
 import io.github.zpan2327.hyperhand.theme.hyperSkBackground
 import io.github.zpan2327.hyperhand.theme.hyperSkBackgroundColor
@@ -95,8 +95,45 @@ fun ActionType.label(c: Context): String = c.getString(
         ActionType.PLAY -> R.string.sk_action_play
         ActionType.PAUSE -> R.string.sk_action_pause
         ActionType.PLAY_PAUSE -> R.string.sk_action_play_pause
+        ActionType.VOLUME_UP -> R.string.sk_action_volume_up
+        ActionType.VOLUME_DOWN -> R.string.sk_action_volume_down
     }
 )
+
+fun PriorityLevel.label(c: Context): String = c.getString(
+    when (this) {
+        PriorityLevel.HIGH -> R.string.sk_prio_high
+        PriorityLevel.MEDIUM -> R.string.sk_prio_mid
+        PriorityLevel.LOW -> R.string.sk_prio_low
+    }
+)
+
+fun TimeMode.label(c: Context): String = c.getString(
+    when (this) {
+        TimeMode.ALL -> R.string.sk_time_all
+        TimeMode.DAY -> R.string.sk_time_day
+        TimeMode.NIGHT -> R.string.sk_time_night
+        TimeMode.CUSTOM -> R.string.sk_time_custom
+    }
+)
+
+/** 分钟数 → HH:mm。 */
+fun formatMinute(minute: Int): String {
+    val m = ((minute % 1440) + 1440) % 1440
+    return "%02d:%02d".format(m / 60, m % 60)
+}
+
+/** 时间段在列表里的完整描述（自定义区间跨零点时标出「次日」）。 */
+fun TimeMode.detail(c: Context, startMinute: Int, endMinute: Int): String = when (this) {
+    TimeMode.ALL -> c.getString(R.string.sk_time_all)
+    TimeMode.DAY -> c.getString(R.string.sk_time_day_detail)
+    TimeMode.NIGHT -> c.getString(R.string.sk_time_night_detail)
+    TimeMode.CUSTOM -> if (startMinute <= endMinute) {
+        c.getString(R.string.sk_time_custom_range, formatMinute(startMinute), formatMinute(endMinute))
+    } else {
+        c.getString(R.string.sk_time_custom_range_next, formatMinute(startMinute), formatMinute(endMinute))
+    }
+}
 
 fun Logic.label(c: Context): String = c.getString(
     when (this) {
@@ -118,6 +155,12 @@ val PressType.label: String
     @Composable get() = label(LocalContext.current)
 
 val ActionType.label: String
+    @Composable get() = label(LocalContext.current)
+
+val PriorityLevel.label: String
+    @Composable get() = label(LocalContext.current)
+
+val TimeMode.label: String
     @Composable get() = label(LocalContext.current)
 
 val Logic.label: String
@@ -187,60 +230,34 @@ fun Logic.shortLabel(c: Context): String = c.getString(
     if (this == Logic.AND) R.string.sk_logic_short_and else R.string.sk_logic_short_or
 )
 
-// ---- 行图标（规则编辑页的信息行）----
-// 米家的每行左侧都有设备缩略图；这里没有设备，按条件的语义取 Miuix 图标。
-
-val KeyType.icon: ImageVector get() = when (this) {
-    KeyType.VOLUME_UP -> HhIcons.VolumeUp
-    KeyType.VOLUME_DOWN -> HhIcons.VolumeOff
-}
-
-val ActionType.icon: ImageVector get() = when (this) {
-    ActionType.PASS_THROUGH -> HhIcons.Ok
-    ActionType.NEXT -> HhIcons.ChevronForward
-    ActionType.PREVIOUS -> HhIcons.ChevronBackward
-    ActionType.PLAY -> HhIcons.Play
-    ActionType.PAUSE -> HhIcons.Pause
-    ActionType.PLAY_PAUSE -> HhIcons.Play
-}
-
-val ConditionType.icon: ImageVector get() = when (this) {
-    ConditionType.APP_PLAYING,
-    ConditionType.ANY_APP_PLAYING,
-    ConditionType.AUDIO_PLAYING,
-    ConditionType.AUDIO_PAUSED,
-    ConditionType.AUDIO_STOPPED -> HhIcons.Music
-
-    ConditionType.APP_RUNNING,
-    ConditionType.APP_NOT_RUNNING,
-    ConditionType.APP_FOREGROUND,
-    ConditionType.APP_NOT_FOREGROUND,
-    ConditionType.APP_PAUSED -> HhIcons.GridView
-
-    ConditionType.APP_NO_SESSION,
-    ConditionType.NO_MEDIA_SESSION -> HhIcons.MicSlash
-
-    ConditionType.MULTIPLE_SESSIONS -> HhIcons.Playlist
-
-    ConditionType.SCREEN_ON -> HhIcons.Show
-    ConditionType.SCREEN_OFF -> HhIcons.Hide
-    ConditionType.UNLOCKED -> HhIcons.Unlock
-    ConditionType.LOCKED -> HhIcons.Lock
-
-    ConditionType.CHARGING -> HhIcons.Refresh
-    ConditionType.NOT_CHARGING -> HhIcons.Remove
-}
-
 /** 规则摘要（首页列表用）：条件带上应用名称。 */
 fun Rule.conditionsDesc(context: Context): String =
     if (conditions.isEmpty()) context.getString(R.string.sk_no_condition)
     else conditions.joinToString(context.getString(R.string.sk_cond_sep)) { it.summary(context) }
+
+/** 首页列表用的精简条件描述：只列条件类型（不带应用名，避免摘要撑成三四行）。 */
+fun Rule.conditionsBrief(context: Context): String {
+    val active = conditions.filter { it.enabled }
+    if (active.isEmpty()) return context.getString(R.string.sk_no_condition)
+    return active.joinToString(context.getString(R.string.sk_list_sep)) { it.type.label(context) }
+}
 
 fun Rule.mappingsDesc(c: Context): String =
     if (mappings.isEmpty()) c.getString(R.string.sk_no_mapping)
     else mappings.joinToString(c.getString(R.string.sk_mapping_sep)) {
         c.getString(R.string.sk_mapping_item, it.key.label(c), it.press.label(c), it.action.label(c))
     }
+
+/** 正在编辑页展示的「当前生效时间段」。 */
+fun Rule.timeDetail(c: Context): String = timeMode.detail(c, timeStartMinute, timeEndMinute)
+
+/** 紧凑的生效时间段标签（首页摘要、设置行右侧）。 */
+fun Rule.timeShort(c: Context): String = when (timeMode) {
+    TimeMode.ALL -> timeMode.label(c)
+    TimeMode.DAY -> timeMode.label(c)
+    TimeMode.NIGHT -> timeMode.label(c)
+    TimeMode.CUSTOM -> timeMode.detail(c, timeStartMinute, timeEndMinute)
+}
 
 /**
  * 智能按键映射页面统一骨架（OS4 Glass 版本）。

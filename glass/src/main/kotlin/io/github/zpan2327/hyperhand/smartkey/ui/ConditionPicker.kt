@@ -47,10 +47,8 @@ fun ColumnScope.ConditionTypePickerContent(
     groups.forEachIndexed { index, (groupName, types) ->
         // 第一组紧接顶栏，PageScaffold 已有 8dp 上边距，再加 12dp 会显得空。
         if (index > 0) CardGap()
-        SmallTitle(text = groupName)
-        GlassCard(
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        SkSectionTitle(groupName)
+        SkCard {
             types.forEach { type ->
                 ArrowPreference(
                     title = type.label,

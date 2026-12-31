@@ -52,27 +52,36 @@ final class MediaActions {
      */
     static void adjustVolumeAsync(final Context ctx, final int keyCode) {
         if (ctx == null) return;
+        final boolean up = keyCode == KeyEvent.KEYCODE_VOLUME_UP;
         MAIN.post(new Runnable() {
             @Override
             public void run() {
-                try {
-                    AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
-                    if (am == null) return;
-                    int dir = keyCode == KeyEvent.KEYCODE_VOLUME_UP
-                            ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER;
-                    am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI);
-                    Log.i(PoCConfig.TAG, "media: volume "
-                            + (dir == AudioManager.ADJUST_RAISE ? "up" : "down") + " (compensate)");
-                } catch (Throwable t) {
-                    Log.w(PoCConfig.TAG, "media: volume adjust failed (ignored): " + t);
-                }
+                adjustVolume(ctx, up, "compensate");
             }
         });
+    }
+
+    /** 直接调整媒体音量（系统音量 UI 照常弹出）。 */
+    private static void adjustVolume(Context ctx, boolean up, String why) {
+        try {
+            AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            int dir = up ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER;
+            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI);
+            Log.i(PoCConfig.TAG, "media: volume " + (up ? "up" : "down") + " (" + why + ")");
+        } catch (Throwable t) {
+            Log.w(PoCConfig.TAG, "media: volume adjust failed (ignored): " + t);
+        }
     }
 
     /** 同步执行（已在主线程时可直接调用；测试也可直接调）。 */
     static void perform(Context ctx, String action, List<String> targetPkgs) {
         try {
+            // 音量加 / 音量减：直接调媒体音量，不依赖媒体会话（没有在播音乐时也应生效）。
+            if (SkModel.A_VOLUME_UP.equals(action) || SkModel.A_VOLUME_DOWN.equals(action)) {
+                adjustVolume(ctx, SkModel.A_VOLUME_UP.equals(action), "action");
+                return;
+            }
             MediaSessionManager msm =
                     (MediaSessionManager) ctx.getSystemService(Context.MEDIA_SESSION_SERVICE);
             if (msm == null) {

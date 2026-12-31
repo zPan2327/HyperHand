@@ -20,10 +20,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun ColumnScope.StatusScreenContent(
     status: ModuleStatus,
 ) {
-    SmallTitle(text = stringResource(R.string.sk_104))
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    SkSectionTitle(stringResource(R.string.sk_104))
+    SkCard {
         StatusRow("system_server Hook", if (status.hookActive) stringResource(R.string.sk_105) else stringResource(R.string.sk_106), status.hookActive)
         StatusRow(stringResource(R.string.sk_107), boolText(status.lsposedInstalled), status.lsposedInstalled)
         StatusRow(stringResource(R.string.sk_108), boolText(status.moduleInstalled), status.moduleInstalled)
@@ -34,10 +32,8 @@ fun ColumnScope.StatusScreenContent(
 
     if (!status.hookActive) {
         CardGap()
-        SmallTitle(text = stringResource(R.string.sk_112))
-        GlassCard(
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        SkSectionTitle(stringResource(R.string.sk_112))
+        SkCard {
             Text(
                 text = stringResource(R.string.sk_113) +
                     stringResource(R.string.sk_114) +

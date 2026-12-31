@@ -23,7 +23,7 @@ plugins {
 //   已发布正式版 2.9.10 (20910) < beta (29903) < 正式版 3.0.2 (30002)
 // 于是测试版能覆盖安装到正式版上，正式版发布后也能把测试版顶掉。
 // ===========================================================================
-val defaultVersionName = "3.6.2"
+val defaultVersionName = "3.6.3"
 
 fun fromEnvOrProperty(name: String): String? =
     providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
@@ -93,7 +93,11 @@ val derivedVersionCode: Int = run {
 // 3.6.2 = 30602（严格四条件「模块已激活」判定与未激活 UI 门控、7 天滚动日志与 KernelSU 式导出/清除、
 //   极黑模式；修复关于页渐变、锚点跳转平滑化、触顶/底改 miuix 官方震动、完整 HyperOS 版本号与编译时间、
 //   概览冷启动不再先闪未启用）。
-val minVersionCode = 30602
+// 3.6.3 = 30603（按键映射全流程升级 Miuix OS4 玻璃组件：首页/编辑页/各对话框/条件页/状态页/应用选择；
+//   执行动作新增音量加/音量减、移除保持原功能；去掉添加说明与启用此规则开关；优先级高/中/低三档；
+//   新增生效时间段（全天/仅白天/仅夜晚/自定义，按当地日出日落全球时区）；条件组合改标题玻璃下拉；
+//   编辑页条件/动作行与首页规则列表长按 OS4 玻璃菜单（复制/编辑/删除））。
+val minVersionCode = 30603
 
 val versionCodeValue = fromEnvOrProperty("VERSION_CODE")?.toIntOrNull()
     ?: maxOf(derivedVersionCode, minVersionCode)

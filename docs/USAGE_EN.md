@@ -11,7 +11,7 @@ HyperHand is an LSPosed module for **HyperOS 3 / 4** with three features:
 |---|---|
 | One-handed mode enhancement | A larger, more forgiving swipe-down zone at the bottom edge |
 | Launcher menu slide-select | Hold an icon, drag to a menu item, release to select it |
-| Volume-key mapping | Map volume key short / long / double / repeat presses to media actions |
+| Volume-key mapping | Map volume key short / long / double / repeat presses to media actions, including volume up / down |
 
 ---
 
@@ -96,21 +96,21 @@ lift to run it.
 
 **Turn it on**: Settings → Key mapping → enable "Enable key mapping" → "Rules and keys" → New rule.
 
-1. **Trigger**: pick the key (volume up / down) and press type (short / long / double / repeat); long-press
-   threshold and double-tap interval are adjustable.
-2. **Conditions** (optional): foreground app, app playing / running / paused, screen on / off, locked /
-   unlocked, charging, audio playback state, etc., combined with AND / OR.
-3. **Action**: previous / next / play / pause / play-pause / keep original.
-4. Name the rule, set its priority, enable it and tap **Save**.
+1. **Add trigger**: tap "Add trigger key" and pick the key (volume up / down) and press type (short / long /
+   double / repeat).
+2. **Add action**: tap "Add action" and pick the action (next, previous, play, pause, play-pause, volume up,
+   volume down).
+3. **Conditions** (optional): foreground app, app playing / running / paused, screen on / off, locked /
+   unlocked, charging, audio playback state, etc.; tap the section title ("And all of the following" /
+   "And any of the following") to switch between "Any condition" / "All conditions" in the dropdown.
+4. **Rule settings**: enter the rule name; priority has three levels (High / Medium / Low); "Active hours"
+   offers All day / Day only / Night only / Custom range (pick start and end times in the time picker).
+   Day / night follow local sunrise and sunset for the device time zone, worldwide. Tap **Save**.
 
-- Rules match by priority; each of the four press types looks for its own rule, so short and long presses
-  can be configured separately.
-- "Keep original" in a higher-priority rule still holds that slot; lower-priority rules do not take over.
-- Each row has an enable switch; **long-press the row** for duplicate / delete (delete asks for
-  confirmation). Leaving the editor with unsaved changes asks "Discard changes?".
-- Hidden entry: tap the version footer at the bottom of the key-mapping page **5 times** to open Status.
-- To verify a long press, hold for at least 500ms (`adb shell input keyevent --longpress` only holds 300ms
-  on some ROMs).
+- Rules match from High to Low priority; each of the four press types looks for its own rule, so short and
+  long presses can be configured separately.
+- Tap an action row to change the action; tap a trigger row to change the key / press type or delete it.
+- The new / edit rule page has no enable switch; enable or disable a rule from the switch on its list row.
 
 ---
 

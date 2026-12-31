@@ -59,6 +59,8 @@ final class SkModel {
     static final String A_PLAY = "play";
     static final String A_PAUSE = "pause";
     static final String A_PLAY_PAUSE = "play_pause";
+    static final String A_VOLUME_UP = "volume_up";
+    static final String A_VOLUME_DOWN = "volume_down";
 
     private SkModel() {}
 
@@ -136,9 +138,22 @@ final class SkModel {
         final int priority;
         final List<Condition> conditions;
         final List<Mapping> mappings;
+        /** 生效时间段：all / day / night / custom */
+        final String timeMode;
+        /** 自定义时间段起止（本地分钟 0..1439），仅 timeMode=custom 时使用 */
+        final int timeStart;
+        final int timeEnd;
 
+        /** 兼容旧测试/旧调用的构造：默认全天生效。 */
         Rule(String id, String name, boolean enabled, boolean andLogic, int priority,
              List<Condition> conditions, List<Mapping> mappings) {
+            this(id, name, enabled, andLogic, priority, conditions, mappings,
+                    RuleTimeEvaluator.MODE_ALL, 22 * 60, 7 * 60);
+        }
+
+        Rule(String id, String name, boolean enabled, boolean andLogic, int priority,
+             List<Condition> conditions, List<Mapping> mappings,
+             String timeMode, int timeStart, int timeEnd) {
             this.id = id;
             this.name = name;
             this.enabled = enabled;
@@ -146,6 +161,15 @@ final class SkModel {
             this.priority = priority;
             this.conditions = conditions;
             this.mappings = mappings;
+            this.timeMode = timeMode == null || timeMode.length() == 0
+                    ? RuleTimeEvaluator.MODE_ALL : timeMode;
+            this.timeStart = clampMinute(timeStart, 22 * 60);
+            this.timeEnd = clampMinute(timeEnd, 7 * 60);
+        }
+
+        private static int clampMinute(int v, int def) {
+            if (v < 0 || v >= 1440) return def;
+            return v;
         }
 
         static Rule fromJson(JSONObject o) {
@@ -179,7 +203,10 @@ final class SkModel {
                     !"or".equalsIgnoreCase(logic),
                     o.optInt("priority", 0),
                     conds,
-                    maps
+                    maps,
+                    o.optString("timeMode", RuleTimeEvaluator.MODE_ALL),
+                    o.optInt("timeStart", 22 * 60),
+                    o.optInt("timeEnd", 7 * 60)
             );
         }
     }

@@ -1,16 +1,20 @@
 package io.github.zpan2327.hyperhand.smartkey.ui
 
-import io.github.zpan2327.hyperhand.glass.HhIcons
-
-import io.github.zpan2327.hyperhand.glass.R
-import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.background
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -18,72 +22,78 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.zpan2327.hyperhand.glass.HhIcons
+import io.github.zpan2327.hyperhand.glass.R
 import io.github.zpan2327.hyperhand.smartkey.data.ActionType
 import io.github.zpan2327.hyperhand.smartkey.data.Condition
 import io.github.zpan2327.hyperhand.smartkey.data.KeyMapping
 import io.github.zpan2327.hyperhand.smartkey.data.KeyType
 import io.github.zpan2327.hyperhand.smartkey.data.PressType
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.DropdownDefaults
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.popup.OverlayDropdownPopup
+import io.github.zpan2327.hyperhand.smartkey.data.TimeMode
 import io.github.zpan2327.hyperhand.theme.LocalSkBackdrop
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.NumberPicker
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.PopupLayout
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.RadioButtonPreference
+import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 规则编辑页的版式底座。
+ * 按键映射页与子页面共用的 Miuix 组件封装。
  *
- * 版面照米家「创建/编辑自动化」的形态对齐：分组标题 → 卡片组 → 组内「图标 + 主标题 +
- * 副标题 + 右箭头」信息行 → 组尾主色「＋ 添加…」行；分组标题本身可带一个下拉箭头
- * （「且满足全部状态 ⌄」）。具体数值仍回到 Miuix 规范：
- * - 分组标题用 `SmallTitle` 的原始度量：14sp / Bold / `onBackgroundVariant` / (28dp, 8dp)；
- * - 卡片圆角 16dp、底色 `surfaceContainer`，`InsideMargin` 为 0，行内边距自己给 16dp；
- * - 信息行：图标 26dp、标题 17sp、副标题 13sp，上下各 12dp；
- * - 分隔线 0.75dp，左侧缩进到文字起点（16 + 26 + 14 = 56dp）；
- * - 「添加」行用 `primary`（米家里是品牌绿，这里用主题主色，不写死颜色）。
+ * 约定：所有行都直接使用 Miuix 官方组件（SmallTitle / GlassCard / ArrowPreference /
+ * SwitchPreference / RadioButtonPreference / BasicComponent / GlassDialogButton），
+ * 不再手写行布局、分隔线、图标格与内边距——字体、行高、按压反馈、触感全部交回库处理，
+ * 这样和 App 主设置页的观感保持一致。
  */
 
-// ---------------------------------------------------------------- 分组标题
+// ---------------------------------------------------------------- 区块
 
-/** 与 Miuix `SmallTitle` 完全同度量，让同页所有分组标题走同一个入口。 */
+/** 分组标题：与主设置页 HyperSectionTitle 同度量（12dp 页边距 + 14dp 内缩 = 26dp 文字起点）。 */
 @Composable
 fun SkSectionTitle(text: String) {
-    Text(
+    SmallTitle(
         text = text,
-        style = MiuixTheme.textStyles.subtitle,
-        color = MiuixTheme.colorScheme.onBackgroundVariant,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 28.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth(),
+        textColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        insideMargin = PaddingValues(start = 14.dp, top = 14.dp, end = 28.dp, bottom = 6.dp),
     )
 }
 
 /**
- * 可切换的分组标题（米家的「且满足全部状态 ⌄」）。
- *
- * 点标题就地弹 Miuix 下拉浮层（`OverlayDropdownPopup`：圆角 16dp、`surfaceContainer`、
- * 锚在标题下方 8dp、带背景压暗），不在页面里内联展开列表。
+ * 可下拉切换的分组标题：点标题在文字正下方弹 OS4 玻璃下拉浮层（GlassDropdownPopup +
+ * GlassPopupItem），无点击水波纹，度量与 [SkSectionTitle] 一致。
  */
 @Composable
 fun SkSectionTitleDropdown(
@@ -92,28 +102,44 @@ fun SkSectionTitleDropdown(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
     val haptics = rememberSkHaptics()
+    val backdrop = LocalSkBackdrop.current
+    var expanded by remember { mutableStateOf(false) }
+    // Popup 宿主在退出动画播完前必须保持挂载，由 onDismissFinished 卸载。
+    val mounted = remember { mutableStateOf(false) }
+    var anchorBounds by remember { mutableStateOf(Rect.Zero) }
 
-    Box(Modifier.fillMaxWidth()) {
+    val setExpanded: (Boolean) -> Unit = { next ->
+        if (expanded != next) {
+            expanded = next
+            if (next) mounted.value = true
+        }
+    }
+
+    // 内边距加在 Box 外层，Box 自身只框住文字 + 箭头，浮层左边缘与标题文字对齐。
+    Box(Modifier.padding(start = 14.dp, top = 14.dp, end = 28.dp, bottom = 6.dp)) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .clickable {
-                    haptics.tick()
-                    expanded = true
+                .onGloballyPositioned { coords ->
+                    val b = coords.boundsInWindow()
+                    // 锚点放在标题下沿（零高度矩形），玻璃面板从文字正下方展开。
+                    anchorBounds = Rect(b.left, b.bottom, b.right, b.bottom)
                 }
-                .padding(horizontal = 28.dp, vertical = 8.dp),
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {
+                    haptics.tick()
+                    setExpanded(true)
+                },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = text,
                 style = MiuixTheme.textStyles.subtitle,
-                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             Spacer(Modifier.width(4.dp))
-            // 行尾箭头旋转 90° 当「可展开」的小折角：`ExpandMore` 在 14dp 下笔画糊成一团，
-            // 直接复用信息行同一枚 ArrowRight（10×16）转过来，粗细与行内箭头一致。
             Icon(
                 imageVector = HhIcons.ChevronForward,
                 contentDescription = null,
@@ -123,308 +149,268 @@ fun SkSectionTitleDropdown(
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
-        // 浮层选项自带 Miuix 触感（DropdownImpl 内部发 HapticFeedback），这里不再叠加。
-        OverlayDropdownPopup(
-            entries = listOf(
-                DropdownEntry(
-                    items = options.mapIndexed { index, label ->
-                        DropdownItem(
+    }
+
+    if (mounted.value) {
+        PopupLayout(
+            visible = mounted,
+            enableWindowDim = false,
+            enableBackHandler = false,
+            enterTransition = EnterTransition.None,
+            exitTransition = ExitTransition.None,
+            renderInRootScaffold = true,
+            enableTouchBlocking = expanded,
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                GlassDropdownPopup(
+                    show = expanded,
+                    onDismissRequest = { setExpanded(false) },
+                    anchorBounds = anchorBounds,
+                    backdrop = backdrop,
+                    onDismissFinished = { mounted.value = false },
+                ) {
+                    options.forEachIndexed { index, label ->
+                        GlassPopupItem(
                             text = label,
                             selected = index == selectedIndex,
                             onClick = {
-                                expanded = false
+                                haptics.tick()
+                                setExpanded(false)
                                 onSelect(index)
                             },
                         )
-                    },
-                )
-            ),
-            show = expanded,
-            onDismiss = { expanded = false },
-            onDismissFinished = {},
-            maxHeight = 420.dp,
-            dropdownColors = DropdownDefaults.dropdownColors(),
-            renderInRootScaffold = true,
-        )
-    }
-}
-
-// ---------------------------------------------------------------- 卡片内的行
-
-/** 信息行：图标 + 主标题 + 副标题 + 右箭头。副标题单行省略，避免长包名把行撑成两行。 */
-@Composable
-fun SkItemRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String?,
-    onClick: () -> Unit,
-) {
-    val haptics = rememberSkHaptics()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable {
-                haptics.tick()
-                onClick()
-            }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(26.dp),
-            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MiuixTheme.textStyles.main,
-                color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!subtitle.isNullOrEmpty()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                    }
+                }
             }
         }
-        Spacer(Modifier.width(12.dp))
-        Icon(
-            imageVector = HhIcons.ChevronForward,
-            contentDescription = null,
-            modifier = Modifier.size(width = 10.dp, height = 16.dp),
-            tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-        )
     }
 }
 
-/** 组尾的主色「＋ 添加…」行（米家是浅绿圆底加号 + 绿字，这里用主色同一处理）。 */
+/** 标准卡片：miuix GlassCard（20dp 圆角），行内边距交给各 Preference 自己的 16dp InsideMargin。 */
 @Composable
-fun SkAddRow(text: String, onClick: () -> Unit) {
-    val haptics = rememberSkHaptics()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable {
-                haptics.tick()
-                onClick()
-            }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // 图标格与信息行同为 26dp，加号圆底正好落在同一列上。
-        Box(
-            modifier = Modifier
-                .size(26.dp)
-                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = HhIcons.Add,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = MiuixTheme.colorScheme.primary,
-            )
-        }
-        Spacer(Modifier.width(14.dp))
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.body1,
-            color = MiuixTheme.colorScheme.primary,
-        )
-    }
-}
-
-/** 行间分隔线；[startIndent] 默认对齐到文字起点（56dp），卡片内其它行的分隔用 16dp。 */
-@Composable
-fun SkRowDivider(startIndent: Int = 56) {
-    HorizontalDivider(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = startIndent.dp),
-        thickness = 0.75.dp,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.18f),
-    )
-}
-
-/** 开关行（是否启用）。`Switch` 自带 Miuix 触感，这里不叠加。 */
-@Composable
-fun SkSwitchRow(
-    title: String,
-    summary: String?,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MiuixTheme.textStyles.main,
-                color = MiuixTheme.colorScheme.onSurface,
-            )
-            if (!summary.isNullOrEmpty()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = summary,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-/** 带当前值的可点行（优先级这类「点开再选」的项）。 */
-@Composable
-fun SkValueRow(
-    title: String,
-    value: String,
-    summary: String?,
-    onClick: () -> Unit,
-) {
-    val haptics = rememberSkHaptics()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable {
-                haptics.tick()
-                onClick()
-            }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MiuixTheme.textStyles.main,
-                color = MiuixTheme.colorScheme.onSurface,
-            )
-            if (!summary.isNullOrEmpty()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = summary,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = value,
-            style = MiuixTheme.textStyles.main,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-        Spacer(Modifier.width(8.dp))
-        Icon(
-            imageVector = HhIcons.ChevronForward,
-            contentDescription = null,
-            modifier = Modifier.size(width = 10.dp, height = 16.dp),
-            tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-        )
-    }
-}
-
-// ---------------------------------------------------------------- 选择对话框
-
-/** 对话框里的一行单选项：选中项标题用主色，尾部补一个勾。 */
-@Composable
-fun SkOptionRow(title: String, selected: Boolean, onClick: () -> Unit) {
-    val haptics = rememberSkHaptics()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable {
-                haptics.tick()
-                onClick()
-            }
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MiuixTheme.textStyles.body1,
-            color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        if (selected) {
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                imageVector = HhIcons.Ok,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MiuixTheme.colorScheme.primary,
-            )
-        }
-    }
-}
-
-/** 对话框内的分组小标题（比页面分组标题更小、更贴边）。 */
-@Composable
-private fun SkDialogGroupLabel(text: String) {
-    Text(
-        text = text,
-        style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
-    )
+fun SkCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    GlassCard(modifier = modifier.fillMaxWidth(), content = content)
 }
 
 /**
- * 对话框底部按钮（UI 规范 §2.1）：等宽横排、间距 8dp，左次要（灰底）右主要（主色）。
- * 只有一个动作时占满整行。
+ * 组内「＋ 添加…」行：官方 BasicComponent（56dp 最小行高、16dp 内边距、按压反馈），
+ * 主色文字 + Miuix Symbol 加号图标。
  */
 @Composable
+fun SkAddRow(text: String, onClick: () -> Unit) {
+    val haptics = rememberSkHaptics()
+    BasicComponent(
+        title = text,
+        titleColor = BasicComponentDefaults.titleColor(color = MiuixTheme.colorScheme.primary),
+        startAction = {
+            Symbol(
+                symbol = MiuixIcons.Symbol.Add,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = MiuixTheme.colorScheme.primary,
+            )
+        },
+        onClick = {
+            haptics.tick()
+            onClick()
+        },
+    )
+}
+
+// ---------------------------------------------------------------- OS4 玻璃上下文菜单
+
+/** 玻璃下拉菜单里的一项动作（删除等危险操作传 [danger] = true 显示为红色）。 */
+data class SkMenuAction(
+    val text: String,
+    val danger: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+/**
+ * OS4 玻璃上下文菜单：锚在 [anchorBounds] 下方弹出（GlassDropdownPopup + GlassPopupItem），
+ * 退出动画结束后自动卸载宿主。调用方需要一直组合它，只切换 [show]。
+ */
+@Composable
+fun SkGlassMenuHost(
+    show: Boolean,
+    anchorBounds: Rect,
+    actions: List<SkMenuAction>,
+    onDismissRequest: () -> Unit,
+) {
+    val backdrop = LocalSkBackdrop.current
+    val haptics = rememberSkHaptics()
+    val mounted = remember { mutableStateOf(false) }
+    LaunchedEffect(show) { if (show) mounted.value = true }
+    if (!mounted.value) return
+    PopupLayout(
+        visible = mounted,
+        enableWindowDim = false,
+        enableBackHandler = false,
+        enterTransition = EnterTransition.None,
+        exitTransition = ExitTransition.None,
+        renderInRootScaffold = true,
+        enableTouchBlocking = show,
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            GlassDropdownPopup(
+                show = show,
+                onDismissRequest = onDismissRequest,
+                anchorBounds = anchorBounds,
+                backdrop = backdrop,
+                onDismissFinished = { mounted.value = false },
+            ) {
+                actions.forEach { action ->
+                    GlassPopupItem(
+                        text = action.text,
+                        onClick = {
+                            haptics.tick()
+                            onDismissRequest()
+                            action.onClick()
+                        },
+                        contentColor = if (action.danger) {
+                            MiuixTheme.colorScheme.error
+                        } else {
+                            MiuixTheme.colorScheme.onSurfaceContainer
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 可长按的箭头行：点按触发 [onClick]，长按在行下方弹出 [menuActions] 玻璃菜单。 */
+@Composable
+fun SkLongPressArrowRow(
+    title: String,
+    summary: String?,
+    onClick: () -> Unit,
+    menuActions: List<SkMenuAction>,
+) {
+    val haptics = rememberSkHaptics()
+    var menuOpen by remember { mutableStateOf(false) }
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    val anchor = remember(bounds) { Rect(bounds.left, bounds.bottom, bounds.left, bounds.bottom) }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = LocalIndication.current,
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                },
+                onLongClick = {
+                    haptics.popup()
+                    menuOpen = true
+                },
+            ),
+    ) {
+        ArrowPreference(title = title, summary = summary, onClick = null)
+        SkGlassMenuHost(
+            show = menuOpen,
+            anchorBounds = anchor,
+            actions = menuActions,
+            onDismissRequest = { menuOpen = false },
+        )
+    }
+}
+
+/** 卡片里的一行普通跳转项（标题 + 摘要 + 右箭头），可带右侧当前值。 */
+@Composable
+fun SkArrowRow(
+    title: String,
+    summary: String? = null,
+    endText: String? = null,
+    onClick: () -> Unit,
+) {
+    val haptics = rememberSkHaptics()
+    ArrowPreference(
+        title = title,
+        summary = summary,
+        endActions = if (endText != null) {
+            {
+                Text(
+                    text = endText,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                )
+            }
+        } else {
+            {}
+        },
+        onClick = {
+            haptics.tick()
+            onClick()
+        },
+    )
+}
+
+// ---------------------------------------------------------------- 对话框底座
+
+/** 对话框内的分组小标题。 */
+@Composable
+private fun SkDialogGroupLabel(text: String) {
+    SmallTitle(
+        text = text,
+        modifier = Modifier.fillMaxWidth(),
+        textColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        insideMargin = PaddingValues(start = 2.dp, top = 2.dp, end = 2.dp, bottom = 6.dp),
+    )
+}
+
+/** 对话框底部按钮行：官方 GlassDialogButton，等宽、间距 12dp；危险操作文字用 error 色。 */
+@Composable
 private fun SkDialogButtons(
-    left: Pair<String, () -> Unit>?,
+    leftText: String? = null,
+    onLeft: (() -> Unit)? = null,
+    leftDanger: Boolean = false,
     rightText: String,
     onRight: () -> Unit,
+    rightPrimary: Boolean = true,
 ) {
     val haptics = rememberSkHaptics()
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (left != null) {
-            TextButton(
-                text = left.first,
+        if (leftText != null) {
+            GlassDialogButton(
                 onClick = {
-                    haptics.click()
-                    left.second()
+                    haptics.tick()
+                    onLeft?.invoke()
                 },
                 modifier = Modifier.weight(1f),
-            )
+            ) {
+                Text(
+                    text = leftText,
+                    style = MiuixTheme.textStyles.button,
+                    color = if (leftDanger) MiuixTheme.colorScheme.error else Color.Unspecified,
+                )
+            }
         }
-        TextButton(
-            text = rightText,
+        GlassDialogButton(
             onClick = {
                 haptics.clickPrimary()
                 onRight()
             },
             modifier = Modifier.weight(1f),
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-        )
+            role = if (rightPrimary) GlassDialogButtonRole.Primary else GlassDialogButtonRole.Normal,
+        ) {
+            Text(text = rightText, style = MiuixTheme.textStyles.button)
+        }
     }
 }
 
+// ---------------------------------------------------------------- 选择类对话框
+
 /**
- * 单列选择对话框（执行动作、优先级都用它）。
- *
- * 选项超出高度时在卡片内部滚动，不把对话框撑出屏幕；给了 [onDelete] 才出现「删除」。
+ * 单选列表对话框（执行动作选择等）：Miuix RadioButtonPreference 行 + GlassDialogButton。
+ * 选中即回调 [onSelect]（由调用方写回草稿），点「完成」关闭；给了 [onDelete] 才出现删除。
  */
 @Composable
 fun SkOptionDialog(
@@ -438,6 +424,7 @@ fun SkOptionDialog(
     deleteLabel: String = stringResource(R.string.sk_051),
     onDelete: (() -> Unit)? = null,
 ) {
+    val haptics = rememberSkHaptics()
     GlassDialog(
         show = show,
         backdrop = LocalSkBackdrop.current,
@@ -446,36 +433,39 @@ fun SkOptionDialog(
         onDismissRequest = onDismiss,
     ) {
         Column(Modifier.fillMaxWidth()) {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     Modifier
-                        .heightIn(max = 360.dp)
+                        .heightIn(max = 420.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     options.forEachIndexed { index, label ->
-                        if (index > 0) SkRowDivider(startIndent = 16)
-                        SkOptionRow(title = label, selected = index == selectedIndex) {
-                            onSelect(index)
-                        }
+                        RadioButtonPreference(
+                            title = label,
+                            selected = index == selectedIndex,
+                            onClick = {
+                                haptics.tick()
+                                onSelect(index)
+                            },
+                        )
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
             SkDialogButtons(
-                left = onDelete?.let { deleteLabel to it },
+                leftText = onDelete?.let { deleteLabel },
+                onLeft = onDelete,
+                leftDanger = true,
                 rightText = stringResource(R.string.sk_052),
                 onRight = onDismiss,
+                rightPrimary = false,
             )
         }
     }
 }
 
 /**
- * 触发按键对话框：物理按键 + 按压方式两组单选。
- *
- * 只有 2 + 4 个选项，用两组单选比内联两个下拉更好点，也省得再叠一层浮层。
+ * 触发按键编辑对话框：物理按键 + 按压方式两组单选项。
+ * 修改即时写回草稿；底部可「删除」或「完成」。
  */
 @Composable
 fun SkTriggerDialog(
@@ -486,6 +476,7 @@ fun SkTriggerDialog(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val haptics = rememberSkHaptics()
     GlassDialog(
         show = show,
         backdrop = LocalSkBackdrop.current,
@@ -494,7 +485,6 @@ fun SkTriggerDialog(
         onDismissRequest = onDismiss,
     ) {
         Column(Modifier.fillMaxWidth()) {
-            // 6 个选项在小屏上可能超出「窗口高 2/3」的对话框上限：选项区自己滚，按钮固定在下面。
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -502,40 +492,46 @@ fun SkTriggerDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 SkDialogGroupLabel(stringResource(R.string.sk_055))
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    KeyType.values().forEachIndexed { index, key ->
-                        if (index > 0) SkRowDivider(startIndent = 16)
-                        SkOptionRow(title = key.label, selected = key == mapping.key) {
-                            onKeyChange(key)
-                        }
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    KeyType.values().forEach { key ->
+                        RadioButtonPreference(
+                            title = key.label,
+                            selected = key == mapping.key,
+                            onClick = {
+                                haptics.tick()
+                                onKeyChange(key)
+                            },
+                        )
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 SkDialogGroupLabel(stringResource(R.string.sk_056))
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    PressType.values().forEachIndexed { index, press ->
-                        if (index > 0) SkRowDivider(startIndent = 16)
-                        SkOptionRow(title = press.label, selected = press == mapping.press) {
-                            onPressChange(press)
-                        }
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    PressType.values().forEach { press ->
+                        RadioButtonPreference(
+                            title = press.label,
+                            selected = press == mapping.press,
+                            onClick = {
+                                haptics.tick()
+                                onPressChange(press)
+                            },
+                        )
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
             SkDialogButtons(
-                left = stringResource(R.string.sk_051) to onDelete,
+                leftText = stringResource(R.string.sk_051),
+                onLeft = onDelete,
+                leftDanger = true,
                 rightText = stringResource(R.string.sk_052),
                 onRight = onDismiss,
+                rightPrimary = false,
             )
         }
     }
 }
 
-/** 状态条件对话框：条件本身没有参数页，这里只提供「更换应用 / 删除」。 */
+/** 状态条件对话框：条件没有独立参数页，只提供「更换应用 / 删除」。 */
 @Composable
 fun SkConditionDialog(
     show: Boolean,
@@ -548,28 +544,24 @@ fun SkConditionDialog(
         show = show,
         backdrop = LocalSkBackdrop.current,
         title = condition.type.label,
-        // 副标题给应用**名称**（不是包名）。
         summary = condition.detail(androidx.compose.ui.platform.LocalContext.current)
             ?: stringResource(R.string.sk_057),
         onDismissRequest = onDismiss,
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            SkDialogButtons(
-                left = stringResource(R.string.sk_051) to onDelete,
-                rightText = if (onPickApps != null) stringResource(R.string.sk_058) else stringResource(R.string.sk_052),
-                onRight = { onPickApps?.invoke() ?: onDismiss() },
-            )
-        }
+        SkDialogButtons(
+            leftText = stringResource(R.string.sk_051),
+            onLeft = onDelete,
+            leftDanger = true,
+            rightText = if (onPickApps != null) stringResource(R.string.sk_058) else stringResource(R.string.sk_052),
+            onRight = { onPickApps?.invoke() ?: onDismiss() },
+            rightPrimary = onPickApps != null,
+        )
     }
 }
 
-
 /**
- * 「添加触发按键」的选择对话框：先选物理按键 + 按压方式，点「添加」才真正追加一条映射。
- *
- * 之前是点一下就直接在列表尾部塞一条 `音量加 · 短按`，用户还得再点开这一行改一遍，
- * 等于两步操作；这里把「新增」和「编辑」分开：[SkTriggerDialog] 改已有行，
- * 本对话框负责新增，带取消/添加，未确认不会污染草稿。
+ * 「添加触发按键」对话框：只选物理按键 + 按压方式，确认后追加一条映射（动作先留空，
+ * 可在「就执行」里再设置 / 新增执行动作）。
  */
 @Composable
 fun SkNewTriggerDialog(
@@ -577,7 +569,8 @@ fun SkNewTriggerDialog(
     onConfirm: (KeyType, PressType) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // 每次打开都从默认值开始，不记住上一次的选择（避免误加）。
+    val haptics = rememberSkHaptics()
+    // 每次打开都从默认值开始，避免误加。
     var key by remember(show) { mutableStateOf(KeyType.VOLUME_UP) }
     var press by remember(show) { mutableStateOf(PressType.SHORT) }
 
@@ -585,7 +578,7 @@ fun SkNewTriggerDialog(
         show = show,
         backdrop = LocalSkBackdrop.current,
         title = stringResource(R.string.sk_059),
-        summary = stringResource(R.string.sk_060, key.label, press.label),
+        summary = stringResource(R.string.sk_088, key.label, press.label),
         onDismissRequest = onDismiss,
     ) {
         Column(Modifier.fillMaxWidth()) {
@@ -596,89 +589,84 @@ fun SkNewTriggerDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 SkDialogGroupLabel(stringResource(R.string.sk_055))
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    KeyType.values().forEachIndexed { index, item ->
-                        if (index > 0) SkRowDivider(startIndent = 16)
-                        SkOptionRow(title = item.label, selected = item == key) { key = item }
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    KeyType.values().forEach { item ->
+                        RadioButtonPreference(
+                            title = item.label,
+                            selected = item == key,
+                            onClick = { haptics.tick(); key = item },
+                        )
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 SkDialogGroupLabel(stringResource(R.string.sk_056))
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    PressType.values().forEachIndexed { index, item ->
-                        if (index > 0) SkRowDivider(startIndent = 16)
-                        SkOptionRow(title = item.label, selected = item == press) { press = item }
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    PressType.values().forEach { item ->
+                        RadioButtonPreference(
+                            title = item.label,
+                            selected = item == press,
+                            onClick = { haptics.tick(); press = item },
+                        )
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
             SkDialogButtons(
-                left = stringResource(R.string.sk_061) to onDismiss,
+                leftText = stringResource(R.string.sk_061),
+                onLeft = onDismiss,
                 rightText = stringResource(R.string.sk_062),
                 onRight = { onConfirm(key, press) },
+                rightPrimary = true,
             )
         }
     }
 }
 
-/**
- * 「添加执行动作」的选择对话框：先选动作，确认后才追加。
- *
- * 一条映射是「触发 + 动作」的整体，所以新增动作行时同时要有一条触发；
- * 这里沿用**上一条映射的按键与按压方式**（没有上一条就用音量加 · 短按），
- * 并把这件事写进摘要，避免用户以为动作是凭空多出来的。
- */
+/** 「添加执行动作」对话框：只选执行动作，确认后写到待设置的触发或新增一条映射。 */
 @Composable
 fun SkNewActionDialog(
     show: Boolean,
-    baseKey: KeyType,
-    basePress: PressType,
+    summary: String,
     onConfirm: (ActionType) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val haptics = rememberSkHaptics()
     var action by remember(show) { mutableStateOf(ActionType.NEXT) }
 
     GlassDialog(
         show = show,
         backdrop = LocalSkBackdrop.current,
         title = stringResource(R.string.sk_063),
-        summary = stringResource(R.string.sk_064, baseKey.label, basePress.label),
+        summary = summary,
         onDismissRequest = onDismiss,
     ) {
         Column(Modifier.fillMaxWidth()) {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     Modifier
-                        .heightIn(max = 360.dp)
+                        .heightIn(max = 420.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    ActionType.values().forEachIndexed { index, item ->
-                        if (index > 0) SkRowDivider(startIndent = 16)
-                        SkOptionRow(title = item.label, selected = item == action) { action = item }
+                    ActionType.selectable.forEach { item ->
+                        RadioButtonPreference(
+                            title = item.label,
+                            selected = item == action,
+                            onClick = { haptics.tick(); action = item },
+                        )
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
             SkDialogButtons(
-                left = stringResource(R.string.sk_061) to onDismiss,
+                leftText = stringResource(R.string.sk_061),
+                onLeft = onDismiss,
                 rightText = stringResource(R.string.sk_062),
                 onRight = { onConfirm(action) },
+                rightPrimary = true,
             )
         }
     }
 }
 
-/**
- * 「有未保存修改」的退出确认。
- *
- * 取消 = 关掉对话框留在本页继续编辑；退出 = 丢弃草稿直接返回上一页，不写任何数据。
- */
+/** 「有未保存修改」的退出确认。 */
 @Composable
 fun SkDiscardChangesDialog(
     show: Boolean,
@@ -692,12 +680,168 @@ fun SkDiscardChangesDialog(
         summary = stringResource(R.string.sk_066),
         onDismissRequest = onDismiss,
     ) {
+        SkDialogButtons(
+            leftText = stringResource(R.string.sk_061),
+            onLeft = onDismiss,
+            rightText = stringResource(R.string.sk_067),
+            onRight = onConfirm,
+            rightPrimary = false,
+        )
+    }
+}
+
+// ---------------------------------------------------------------- 生效时间段对话框
+
+private enum class TimeField { START, END }
+
+/**
+ * 「生效时间段」对话框：全天 / 仅白天 / 仅夜晚 / 自定义时间段（单选）；
+ * 选「自定义时间段」时展开开始 / 结束时间两行，点开是用 Miuix NumberPicker 组成的时间选择器。
+ * 所有修改都在本地状态里，点「完成」才写回草稿，取消/返回不污染。
+ */
+@Composable
+fun SkTimeModeDialog(
+    show: Boolean,
+    mode: TimeMode,
+    startMinute: Int,
+    endMinute: Int,
+    onApply: (TimeMode, Int, Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val haptics = rememberSkHaptics()
+    var curMode by remember(show) { mutableStateOf(mode) }
+    var curStart by remember(show) { mutableIntStateOf(startMinute) }
+    var curEnd by remember(show) { mutableIntStateOf(endMinute) }
+    var picking by remember(show) { mutableStateOf<TimeField?>(null) }
+    var pickHour by remember(show) { mutableIntStateOf(0) }
+    var pickMinute by remember(show) { mutableIntStateOf(0) }
+
+    val title = when (picking) {
+        null -> stringResource(R.string.sk_time_dialog_title)
+        TimeField.START -> stringResource(R.string.sk_time_picker_start)
+        TimeField.END -> stringResource(R.string.sk_time_picker_end)
+    }
+    val summary = if (picking == null) stringResource(R.string.sk_time_dialog_summary) else null
+
+    GlassDialog(
+        show = show,
+        backdrop = LocalSkBackdrop.current,
+        title = title,
+        summary = summary,
+        onDismissRequest = {
+            if (picking != null) picking = null else onDismiss()
+        },
+    ) {
         Column(Modifier.fillMaxWidth()) {
-            SkDialogButtons(
-                left = stringResource(R.string.sk_061) to onDismiss,
-                rightText = stringResource(R.string.sk_067),
-                onRight = onConfirm,
-            )
+            if (picking == null) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    TimeMode.values().forEach { item ->
+                        val detail = when (item) {
+                            TimeMode.ALL -> null
+                            TimeMode.DAY -> stringResource(R.string.sk_time_day_summary)
+                            TimeMode.NIGHT -> stringResource(R.string.sk_time_night_summary)
+                            TimeMode.CUSTOM -> null
+                        }
+                        RadioButtonPreference(
+                            title = item.label,
+                            summary = detail,
+                            selected = item == curMode,
+                            onClick = {
+                                haptics.tick()
+                                curMode = item
+                            },
+                        )
+                    }
+                }
+                if (curMode == TimeMode.CUSTOM) {
+                    Spacer(Modifier.height(12.dp))
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        ArrowPreference(
+                            title = stringResource(R.string.sk_time_start),
+                            endActions = {
+                                Text(
+                                    text = formatMinute(curStart),
+                                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                )
+                            },
+                            onClick = {
+                                haptics.tick()
+                                pickHour = curStart / 60
+                                pickMinute = curStart % 60
+                                picking = TimeField.START
+                            },
+                        )
+                        ArrowPreference(
+                            title = stringResource(R.string.sk_time_end),
+                            endActions = {
+                                Text(
+                                    text = formatMinute(curEnd),
+                                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                )
+                            },
+                            onClick = {
+                                haptics.tick()
+                                pickHour = curEnd / 60
+                                pickMinute = curEnd % 60
+                                picking = TimeField.END
+                            },
+                        )
+                    }
+                }
+                SkDialogButtons(
+                    leftText = stringResource(R.string.sk_061),
+                    onLeft = onDismiss,
+                    rightText = stringResource(R.string.sk_052),
+                    onRight = { onApply(curMode, curStart, curEnd) },
+                    rightPrimary = true,
+                )
+            } else {
+                // 时间选择器：时 / 分两列 Miuix NumberPicker。
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    NumberPicker(
+                        value = pickHour,
+                        onValueChange = { pickHour = it },
+                        range = 0..23,
+                        label = { "%02d".format(it) },
+                        modifier = Modifier.weight(1f),
+                        wrapAround = true,
+                    )
+                    Text(
+                        text = ":",
+                        style = MiuixTheme.textStyles.title1,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    NumberPicker(
+                        value = pickMinute,
+                        onValueChange = { pickMinute = it },
+                        range = 0..59,
+                        label = { "%02d".format(it) },
+                        modifier = Modifier.weight(1f),
+                        wrapAround = true,
+                    )
+                }
+                SkDialogButtons(
+                    leftText = stringResource(R.string.sk_061),
+                    onLeft = { picking = null },
+                    rightText = stringResource(R.string.sk_052),
+                    onRight = {
+                        val total = pickHour * 60 + pickMinute
+                        if (picking == TimeField.START) curStart = total else curEnd = total
+                        picking = null
+                    },
+                    rightPrimary = true,
+                )
+            }
         }
     }
 }

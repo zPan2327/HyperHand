@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -37,6 +38,8 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -50,17 +53,14 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.overlay.OverlayListPopup
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -90,8 +90,6 @@ fun HomeScreen(
     // 版本串连点计数（隐藏的运行状态入口）。
     val taps = remember { mutableIntStateOf(0) }
     val lastTap = remember { mutableLongStateOf(0L) }
-    // 当前弹出下拉菜单的规则；非空即该行的浮层展开。
-    var menuRule by remember { mutableStateOf<Rule?>(null) }
     // 等待二次确认删除的规则；非空即弹出确认对话框。
     var pendingDelete by remember { mutableStateOf<Rule?>(null) }
 
@@ -100,7 +98,7 @@ fun HomeScreen(
         scrollBehavior = scrollBehavior,
     ) {
         // ---------------------------------------------------------- 功能状态
-        SmallTitle(text = stringResource(R.string.sk_068))
+        SkSectionTitle(stringResource(R.string.sk_068))
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -120,7 +118,7 @@ fun HomeScreen(
         // ---------------------------------------------------------- 冲突提醒
         if (conflicts.isNotEmpty()) {
             CardGap()
-            SmallTitle(text = stringResource(R.string.sk_073))
+            SkSectionTitle(stringResource(R.string.sk_073))
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -150,7 +148,7 @@ fun HomeScreen(
 
         // ---------------------------------------------------------- 规则
         CardGap()
-        SmallTitle(text = stringResource(R.string.sk_076, rules.size))
+        SkSectionTitle(stringResource(R.string.sk_076, rules.size))
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -181,58 +179,26 @@ fun HomeScreen(
                 }
             } else {
                 rules.forEach { rule ->
-                    // 长按整行弹 Miuix 下拉浮层（复制 / 删除），点按仍然是编辑规则。
-                    // combinedClickable 必须挂在 BasicComponent 自己的 modifier 上、并让它的 onClick
-                    // 保持 null：否则内层 clickable 先吃掉手势，长按永远不触发。
-                    Box(Modifier.fillMaxWidth()) {
-                        BasicComponent(
-                            title = rule.name,
-                            summary = context.getString(
-                                R.string.sk_rule_summary,
-                                rule.conditionsDesc(context),
-                                rule.mappingsDesc(context),
-                                rule.priority,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = LocalIndication.current,
-                                    onClick = { haptics.tick(); onEditRule(rule.id) },
-                                    onLongClick = {
-                                        haptics.popup()
-                                        menuRule = rule
-                                    },
-                                ),
-                            endActions = {
-                                Switch(
-                                    checked = rule.enabled,
-                                    onCheckedChange = { onToggleRule(rule.id, it) },
-                                )
-                            },
-                        )
-                        // 锚点就是这一行：浮层贴着被长按的规则弹出（圆角 16dp / surfaceContainer / 背景压暗）。
-                        OverlayListPopup(
-                            show = menuRule?.id == rule.id,
-                            alignment = PopupPositionProvider.Align.Start,
-                            onDismissRequest = { menuRule = null },
-                            minWidth = 160.dp,
-                            maxHeight = 240.dp,
-                        ) {
-                            ListPopupColumn {
-                                RuleMenuItem(text = stringResource(R.string.sk_080)) {
-                                    haptics.click()
-                                    menuRule = null
-                                    onDuplicateRule(rule.id)
-                                }
-                                RuleMenuItem(text = stringResource(R.string.sk_051), danger = true) {
-                                    haptics.tick()
-                                    menuRule = null
-                                    pendingDelete = rule
-                                }
-                            }
-                        }
-                    }
+                    RuleRow(
+                        rule = rule,
+                        summary = context.getString(
+                            R.string.sk_rule_summary,
+                            rule.mappingsDesc(context),
+                            rule.conditionsBrief(context),
+                            rule.timeShort(context),
+                            rule.priority.label(context),
+                        ),
+                        onEdit = { haptics.tick(); onEditRule(rule.id) },
+                        onDuplicate = {
+                            haptics.click()
+                            onDuplicateRule(rule.id)
+                        },
+                        onDelete = {
+                            haptics.tick()
+                            pendingDelete = rule
+                        },
+                        onToggle = { onToggleRule(rule.id, it) },
+                    )
                 }
             }
         }
@@ -273,16 +239,16 @@ fun HomeScreen(
             onDismissRequest = { pendingDelete = null },
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TextButton(
-                    text = stringResource(R.string.sk_061),
+                GlassDialogButton(
                     onClick = { pendingDelete = null },
                     modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    text = stringResource(R.string.sk_051),
+                ) {
+                    Text(stringResource(R.string.sk_061), style = MiuixTheme.textStyles.button)
+                }
+                GlassDialogButton(
                     onClick = {
                         pendingDelete?.let { rule ->
                             haptics.alert()
@@ -291,12 +257,13 @@ fun HomeScreen(
                         pendingDelete = null
                     },
                     modifier = Modifier.weight(1f),
-                    // 危险操作：红色实心按钮 + 白字（TextButtonColors 的 color 是容器色、textColor 是文字色）。
-                    colors = ButtonDefaults.textButtonColors(
+                ) {
+                    Text(
+                        text = stringResource(R.string.sk_051),
+                        style = MiuixTheme.textStyles.button,
                         color = MiuixTheme.colorScheme.error,
-                        textColor = MiuixTheme.colorScheme.onError,
-                    ),
-                )
+                    )
+                }
             }
         }
     }
@@ -419,33 +386,61 @@ internal fun SmartKeyScaffoldContent(
 /** 短页面为橡皮筋预留的越界余量：略大于 0 即可，肉眼不可见。 */
 private val OVERSCROLL_ROOM = 12.dp
 
+
 /**
- * 下拉浮层里的一行。
- *
- * 度量对齐 Miuix `DropdownImpl` 的 popup 模式：水平内边距 20dp、首/尾行垂直 20dp、
- * 文本 `body1`(16sp Medium)；危险项（删除）用 `colorScheme.error` 上红色。
+ * 规则列表的一行：点按进入编辑，长按在行下方弹出 OS4 玻璃菜单（复制 / 删除），
+ * 右侧开关单独切换启用状态。
  */
 @Composable
-private fun RuleMenuItem(
-    text: String,
-    danger: Boolean = false,
-    onClick: () -> Unit,
+private fun RuleRow(
+    rule: Rule,
+    summary: String,
+    onEdit: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+    onToggle: (Boolean) -> Unit,
 ) {
-    Row(
+    val haptics = rememberSkHaptics()
+    var menuOpen by remember { mutableStateOf(false) }
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    val anchor = remember(bounds) { Rect(bounds.left, bounds.bottom, bounds.left, bounds.bottom) }
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = LocalIndication.current,
-                onClick = onClick,
-            )
-            .padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .onGloballyPositioned { bounds = it.boundsInWindow() },
     ) {
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.body1,
-            color = if (danger) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceContainer,
+        // combinedClickable 必须挂在 BasicComponent 自己的 modifier 上、并让它的 onClick
+        // 保持 null：否则内层 clickable 先吃掉手势，长按永远不触发。
+        BasicComponent(
+            title = rule.name,
+            summary = summary,
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = LocalIndication.current,
+                    onClick = onEdit,
+                    onLongClick = {
+                        haptics.popup()
+                        menuOpen = true
+                    },
+                ),
+            endActions = {
+                Switch(
+                    checked = rule.enabled,
+                    onCheckedChange = onToggle,
+                )
+            },
+        )
+        SkGlassMenuHost(
+            show = menuOpen,
+            anchorBounds = anchor,
+            actions = listOf(
+                SkMenuAction(stringResource(R.string.sk_080)) { onDuplicate() },
+                SkMenuAction(stringResource(R.string.sk_051), danger = true) { onDelete() },
+            ),
+            onDismissRequest = { menuOpen = false },
         )
     }
 }
+

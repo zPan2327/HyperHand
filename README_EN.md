@@ -30,9 +30,10 @@ Please report issues on [Issues](https://github.com/zPan2327/HyperHand/issues).
 - **Launcher menu slide-select**: after long-pressing an icon, keep your finger down and slide to a menu
   item; lift to select. Works whether the menu opens above or below the icon, with a pressed state and the
   same haptic as the system.
-- **Volume key mapping**: map volume up / down short, long, double and repeat presses to previous / next /
-  play / pause, etc. Rules can require foreground app, playback state, screen lock or screen orientation,
-  match by priority, and otherwise fall back to the system volume behaviour.
+- **Volume key mapping**: map volume up / down short, long, double and repeat presses to next / previous /
+  play / pause / volume up / volume down, etc. Rules can require conditions such as foreground app, playback
+  state, screen lock or charging, can be limited to an active time range (all day / day / night / custom,
+  with day and night following local sunrise and sunset), and use three priority levels (high / medium / low).
 - **Activation check & gating**: shows "Module active" only when the system is HyperOS 3 / 4, the framework
   is libxposed API 102, the module is enabled, and all three scopes `system`, `com.android.systemui` and
   `com.miui.home` are selected and running. While inactive, settings other than Personalisation and Logs

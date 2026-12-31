@@ -1,71 +1,39 @@
 package io.github.zpan2327.hyperhand.smartkey.ui
 
-import io.github.zpan2327.hyperhand.glass.HhIcons
-
-import io.github.zpan2327.hyperhand.glass.R
-import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import io.github.zpan2327.hyperhand.glass.R
+import io.github.zpan2327.hyperhand.smartkey.data.ActionType
 import io.github.zpan2327.hyperhand.smartkey.data.Condition
 import io.github.zpan2327.hyperhand.smartkey.data.ConditionType
 import io.github.zpan2327.hyperhand.smartkey.data.KeyMapping
 import io.github.zpan2327.hyperhand.smartkey.data.KeyType
 import io.github.zpan2327.hyperhand.smartkey.data.Logic
 import io.github.zpan2327.hyperhand.smartkey.data.PressType
-import io.github.zpan2327.hyperhand.smartkey.data.ActionType
+import io.github.zpan2327.hyperhand.smartkey.data.PriorityLevel
 import io.github.zpan2327.hyperhand.smartkey.data.Rule
-import top.yukonga.miuix.kmp.glass.GlassCard
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.zpan2327.hyperhand.theme.LocalSkBackdrop
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.glass.GlassTextField
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 
 /**
- * 规则编辑页内容：名称 + 触发 / 状态条件 / 执行动作 / 规则设置，滚动由外层 Scaffold 统一处理。
+ * 规则编辑页内容：名称 → 触发 → 状态条件 → 执行动作 → 规则设置。
  *
- * ## 版面
- *
- * 照米家「创建/编辑自动化」的层次排：
- * 1. 名称卡（可清空）；
- * 2. 「当以下情况发生」= 按键触发（键位 + 按压方式），米家里是设备事件；
- * 3. 「且满足全部状态 ⌄」= 状态条件，标题右侧下拉切换「全部 / 任一」（= 规则的 AND / OR）；
- * 4. 「就执行」= 每个映射对应的动作；
- * 5. 「规则设置」= 启用开关 + 优先级（米家这一组的语义是「否则就执行」，我们没有 else 分支，
- *    换成同样位于页面末尾的规则属性）。
- *
- * ## 触发与动作为什么成对出现
- *
- * 数据模型里一条 [KeyMapping] 就是「某按键 + 某按压方式 → 某动作」的**一个整体**，
- * 所以「当以下情况发生」和「就执行」两张卡展示的是同一个映射列表的两端，按下标一一对应，
- * 行副标题互相点名（触发行写「按下即触发」，动作行写「由音量加键 · 短按触发」）。
- * 因此两个「添加」按钮做的事完全一样：追加一条映射（即一组「触发 → 动作」）。
- *
- * ## 删除
- *
- * 行内不放删除按钮（对齐米家：行只负责进入编辑）。删除放在点开后的对话框左下角，
- * 与「完成 / 更换应用」并排，一次操作就能撤掉这一条。
+ * UI 全部使用 Miuix 官方组件：GlassTextField（规则名称）、GlassCard + ArrowPreference /
+ * SwitchPreference / GlassDropdownPreference（各分区行）、GlassDialog + RadioButtonPreference
+ * （各类选择弹窗）。不再手写行布局与分隔线，度量与主设置页一致。
  */
 @Composable
 fun ColumnScope.EditRuleScreenContent(
@@ -75,160 +43,147 @@ fun ColumnScope.EditRuleScreenContent(
     onOverlayOpenChange: (Boolean) -> Unit = {},
 ) {
     var state by draft
+    val context = LocalContext.current
+    val backdrop = LocalSkBackdrop.current
     val haptics = rememberSkHaptics()
-    // 条件行的副标题要把包名翻成应用名称，需要 Context。
-    val context = androidx.compose.ui.platform.LocalContext.current
 
-    // 对话框用下标定位，-1 = 关闭。删除后下标可能越界，取值时统一走 getOrNull。
     var triggerIndex by remember { mutableStateOf(-1) }
     var actionIndex by remember { mutableStateOf(-1) }
     var conditionIndex by remember { mutableStateOf(-1) }
-    var priorityOpen by remember { mutableStateOf(false) }
-    // 「添加」不再是就地塞一条默认值：先弹选择框，确认后才追加。
     var addTriggerOpen by remember { mutableStateOf(false) }
     var addActionOpen by remember { mutableStateOf(false) }
+    var timeDialogOpen by remember { mutableStateOf(false) }
 
-    // 贴底对话框会压到页面底部那条「保存」上，只留出一小截蓝底。Miuix 的对话框没法从外部
-    // 改抽屉高度（改 outsideMargin 就不再是默认贴底形态了），所以改成「弹窗打开时把按钮收起来」：
-    // 底部槽位高度保持不变，页面不会因此跳动。
     val overlayOpen = triggerIndex >= 0 || actionIndex >= 0 || conditionIndex >= 0 ||
-        priorityOpen || addTriggerOpen || addActionOpen
+        addTriggerOpen || addActionOpen || timeDialogOpen
     SideEffect { onOverlayOpenChange(overlayOpen) }
 
-    // ------------------------------------------------------------ 名称
-    GlassCard(
+    // ------------------------------------------------------------ 规则名称
+    GlassTextField(
+        value = state.name,
+        onValueChange = { state = state.copy(name = it) },
+        label = stringResource(R.string.sk_084),
+        useLabelAsPlaceholder = true,
+        singleLine = true,
         modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                SkPlainTextField(
-                    value = state.name,
-                    placeholder = stringResource(R.string.sk_084),
-                    textStyle = MiuixTheme.textStyles.main,
-                    textColor = MiuixTheme.colorScheme.onSurface,
-                    onValueChange = { state = state.copy(name = it) },
-                )
-                Spacer(Modifier.height(2.dp))
-                SkPlainTextField(
-                    value = state.description,
-                    placeholder = stringResource(R.string.sk_085),
-                    textStyle = MiuixTheme.textStyles.footnote1,
-                    textColor = MiuixTheme.colorScheme.onSurfaceSecondary,
-                    onValueChange = { state = state.copy(description = it) },
-                )
-            }
-            if (state.name.isNotEmpty() || state.description.isNotEmpty()) {
-                Spacer(Modifier.size(8.dp))
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .background(
-                            MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.14f),
-                            CircleShape,
-                        )
-                        .clickable {
-                            haptics.click()
-                            state = state.copy(name = "", description = "")
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = HhIcons.Close,
-                        contentDescription = stringResource(R.string.sk_086),
-                        modifier = Modifier.size(12.dp),
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-            }
-        }
-    }
+    )
 
     // ------------------------------------------------------------ 当以下情况发生
     CardGap()
     SkSectionTitle(stringResource(R.string.sk_087))
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    SkCard {
         state.mappings.forEachIndexed { index, mapping ->
-            if (index > 0) SkRowDivider()
-            SkItemRow(
-                icon = mapping.key.icon,
+            ArrowPreference(
                 title = stringResource(R.string.sk_088, mapping.key.label, mapping.press.label),
-                subtitle = mapping.pressDetail(),
-                onClick = { triggerIndex = index },
+                summary = mapping.pressDetail(),
+                onClick = {
+                    haptics.tick()
+                    triggerIndex = index
+                },
             )
         }
-        if (state.mappings.isNotEmpty()) SkRowDivider()
         SkAddRow(text = stringResource(R.string.sk_059)) { addTriggerOpen = true }
     }
 
-    // ------------------------------------------------------------ 且满足…状态
+    // ------------------------------------------------------------ 且满足以下全部 / 任一状态
     CardGap()
     SkSectionTitleDropdown(
-        text = stringResource(R.string.sk_089, state.logic.shortLabel),
-        options = listOf(Logic.AND.shortLabel, Logic.OR.shortLabel),
-        selectedIndex = if (state.logic == Logic.AND) 0 else 1,
-        onSelect = { state = state.copy(logic = if (it == 0) Logic.AND else Logic.OR) },
+        text = if (state.logic == Logic.AND) {
+            stringResource(R.string.sk_cond_header_and)
+        } else {
+            stringResource(R.string.sk_cond_header_or)
+        },
+        // 下拉菜单：任一状态 / 全部状态
+        options = listOf(Logic.OR.shortLabel, Logic.AND.shortLabel),
+        selectedIndex = if (state.logic == Logic.OR) 0 else 1,
+        onSelect = { index ->
+            state = state.copy(logic = if (index == 0) Logic.OR else Logic.AND)
+        },
     )
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    SkCard {
         state.conditions.forEachIndexed { index, condition ->
-            if (index > 0) SkRowDivider()
-            SkItemRow(
-                icon = condition.type.icon,
+            SkLongPressArrowRow(
                 title = condition.type.label,
-                subtitle = condition.detail(context),
+                summary = condition.detail(context),
                 onClick = { conditionIndex = index },
+                menuActions = listOf(
+                    SkMenuAction(stringResource(R.string.sk_080)) {
+                        state = state.copy(conditions = state.conditions + condition)
+                    },
+                    SkMenuAction(stringResource(R.string.sk_menu_edit)) {
+                        conditionIndex = index
+                    },
+                    SkMenuAction(stringResource(R.string.sk_051), danger = true) {
+                        state = state.copy(
+                            conditions = state.conditions.filterIndexed { i, _ -> i != index }
+                        )
+                    },
+                ),
             )
         }
-        if (state.conditions.isNotEmpty()) SkRowDivider()
         SkAddRow(text = stringResource(R.string.sk_090), onClick = onAddCondition)
     }
 
     // ------------------------------------------------------------ 就执行
     CardGap()
     SkSectionTitle(stringResource(R.string.sk_091))
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    SkCard {
         state.mappings.forEachIndexed { index, mapping ->
-            if (index > 0) SkRowDivider()
-            SkItemRow(
-                icon = mapping.action.icon,
+            SkLongPressArrowRow(
                 title = mapping.action.label,
-                subtitle = stringResource(R.string.sk_092, mapping.key.label, mapping.press.label),
+                summary = stringResource(R.string.sk_092, mapping.key.label, mapping.press.label),
                 onClick = { actionIndex = index },
+                menuActions = listOf(
+                    SkMenuAction(stringResource(R.string.sk_080)) {
+                        state = state.copy(mappings = state.mappings + mapping)
+                    },
+                    SkMenuAction(stringResource(R.string.sk_menu_edit)) {
+                        actionIndex = index
+                    },
+                    SkMenuAction(stringResource(R.string.sk_051), danger = true) {
+                        state = state.copy(
+                            mappings = state.mappings.filterIndexed { i, _ -> i != index }
+                        )
+                    },
+                ),
             )
         }
-        if (state.mappings.isNotEmpty()) SkRowDivider()
         SkAddRow(text = stringResource(R.string.sk_063)) { addActionOpen = true }
     }
 
     // ------------------------------------------------------------ 规则设置
     CardGap()
     SkSectionTitle(stringResource(R.string.sk_093))
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        SkSwitchRow(
-            title = stringResource(R.string.sk_094),
-            summary = if (state.enabled) stringResource(R.string.sk_095) else stringResource(R.string.sk_096),
-            checked = state.enabled,
-            // Switch 自带触感，不重复调用。
-            onCheckedChange = { state = state.copy(enabled = it) },
-        )
-        SkRowDivider(startIndent = 16)
-        SkValueRow(
-            title = stringResource(R.string.sk_097),
-            value = state.priority.toString(),
-            summary = stringResource(R.string.sk_098),
-            onClick = { priorityOpen = true },
+    SkCard {
+        if (backdrop != null) {
+            GlassDropdownPreference(
+                title = stringResource(R.string.sk_097),
+                summary = stringResource(R.string.sk_098),
+                items = PriorityLevel.values().map { it.label },
+                selectedIndex = state.priority.ordinal,
+                onSelectedIndexChange = { index ->
+                    state = state.copy(priority = PriorityLevel.values()[index])
+                },
+                backdrop = backdrop,
+            )
+        } else {
+            SkArrowRow(
+                title = stringResource(R.string.sk_097),
+                summary = stringResource(R.string.sk_098),
+                endText = state.priority.label,
+                onClick = {
+                    val values = PriorityLevel.values()
+                    state = state.copy(priority = values[(state.priority.ordinal + 1) % values.size])
+                },
+            )
+        }
+        ArrowPreference(
+            title = stringResource(R.string.sk_time_row_title),
+            summary = state.timeDetail(context),
+            onClick = {
+                haptics.tick()
+                timeDialogOpen = true
+            },
         )
     }
 
@@ -243,33 +198,29 @@ fun ColumnScope.EditRuleScreenContent(
             val index = triggerIndex
             triggerIndex = -1
             if (index >= 0) {
-                state = state.copy(
-                    mappings = state.mappings.filterIndexed { i, _ -> i != index }
-                )
+                state = state.copy(mappings = state.mappings.filterIndexed { i, _ -> i != index })
             }
         },
         onDismiss = { triggerIndex = -1 },
     )
 
     val actionMapping = state.mappings.getOrNull(actionIndex)
+    val actionOptions = ActionType.selectable
     SkOptionDialog(
         show = actionMapping != null,
         title = stringResource(R.string.sk_099),
         summary = stringResource(R.string.sk_100),
-        options = ActionType.values().map { it.label },
-        selectedIndex = ActionType.values().indexOf(actionMapping?.action ?: ActionType.PASS_THROUGH)
-            .coerceAtLeast(0),
+        options = actionOptions.map { it.label },
+        selectedIndex = actionOptions.indexOf(actionMapping?.action ?: ActionType.NEXT).coerceAtLeast(0),
         onSelect = { index ->
-            updateMapping(draft, actionIndex) { it.copy(action = ActionType.values()[index]) }
+            updateMapping(draft, actionIndex) { it.copy(action = actionOptions[index]) }
         },
         onDismiss = { actionIndex = -1 },
         onDelete = {
             val index = actionIndex
             actionIndex = -1
             if (index >= 0) {
-                state = state.copy(
-                    mappings = state.mappings.filterIndexed { i, _ -> i != index }
-                )
+                state = state.copy(mappings = state.mappings.filterIndexed { i, _ -> i != index })
             }
         },
     )
@@ -292,15 +243,12 @@ fun ColumnScope.EditRuleScreenContent(
             val index = conditionIndex
             conditionIndex = -1
             if (index >= 0) {
-                state = state.copy(
-                    conditions = state.conditions.filterIndexed { i, _ -> i != index }
-                )
+                state = state.copy(conditions = state.conditions.filterIndexed { i, _ -> i != index })
             }
         },
         onDismiss = { conditionIndex = -1 },
     )
 
-    // ------------------------------------------------------------ 新增（先选后加）
     SkNewTriggerDialog(
         show = addTriggerOpen,
         onConfirm = { key, press ->
@@ -310,69 +258,52 @@ fun ColumnScope.EditRuleScreenContent(
         onDismiss = { addTriggerOpen = false },
     )
 
-    val lastMapping = state.mappings.lastOrNull()
+    // 「添加执行动作」：优先给尚未设置动作（保持原功能）的触发补上动作，否则新增一条映射。
+    val pendingIndex = state.mappings.indexOfFirst { it.action == ActionType.PASS_THROUGH }
+    val baseMapping = state.mappings.getOrNull(pendingIndex) ?: state.mappings.lastOrNull()
+    val actionDialogSummary = if (pendingIndex >= 0) {
+        stringResource(
+            R.string.sk_action_for_trigger,
+            state.mappings[pendingIndex].key.label,
+            state.mappings[pendingIndex].press.label,
+        )
+    } else {
+        stringResource(
+            R.string.sk_064,
+            baseMapping?.key?.label ?: KeyType.VOLUME_UP.label,
+            baseMapping?.press?.label ?: PressType.SHORT.label,
+        )
+    }
     SkNewActionDialog(
         show = addActionOpen,
-        baseKey = lastMapping?.key ?: KeyType.VOLUME_UP,
-        basePress = lastMapping?.press ?: PressType.SHORT,
+        summary = actionDialogSummary,
         onConfirm = { action ->
-            state = state.copy(
-                mappings = state.mappings + KeyMapping(
-                    key = lastMapping?.key ?: KeyType.VOLUME_UP,
-                    press = lastMapping?.press ?: PressType.SHORT,
-                    action = action,
+            if (pendingIndex >= 0) {
+                updateMapping(draft, pendingIndex) { it.copy(action = action) }
+            } else {
+                state = state.copy(
+                    mappings = state.mappings + KeyMapping(
+                        key = baseMapping?.key ?: KeyType.VOLUME_UP,
+                        press = baseMapping?.press ?: PressType.SHORT,
+                        action = action,
+                    )
                 )
-            )
+            }
             addActionOpen = false
         },
         onDismiss = { addActionOpen = false },
     )
 
-    SkOptionDialog(
-        show = priorityOpen,
-        title = stringResource(R.string.sk_101),
-        summary = stringResource(R.string.sk_102),
-        // sk_103 是带 %1$d 的格式串，必须把档位数值传进去，否则选项里原样显示「优先级 %1$d」。
-        options = (0..10).map { stringResource(R.string.sk_103, it) },
-        selectedIndex = state.priority.coerceIn(0, 10),
-        onSelect = { state = state.copy(priority = it) },
-        onDismiss = { priorityOpen = false },
-    )
-}
-
-/**
- * 名称/说明用的无底色输入框。
- *
- * `Miuix` 的 `TextField` 自带 `secondaryContainer` 灰底，米家的标题卡是「白底直接写字」，
- * 用 `BasicTextField` 才能既保留 Miuix 的字体与主色光标、又不出灰块。
- */
-@Composable
-private fun SkPlainTextField(
-    value: String,
-    placeholder: String,
-    textStyle: TextStyle,
-    textColor: androidx.compose.ui.graphics.Color,
-    onValueChange: (String) -> Unit,
-) {
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        textStyle = textStyle.copy(color = textColor),
-        cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-        modifier = Modifier.fillMaxWidth(),
-        decorationBox = { innerTextField ->
-            Box {
-                if (value.isEmpty()) {
-                    Text(
-                        text = placeholder,
-                        style = textStyle,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-                innerTextField()
-            }
+    SkTimeModeDialog(
+        show = timeDialogOpen,
+        mode = state.timeMode,
+        startMinute = state.timeStartMinute,
+        endMinute = state.timeEndMinute,
+        onApply = { mode, start, end ->
+            state = state.copy(timeMode = mode, timeStartMinute = start, timeEndMinute = end)
+            timeDialogOpen = false
         },
+        onDismiss = { timeDialogOpen = false },
     )
 }
 

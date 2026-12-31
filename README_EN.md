@@ -47,6 +47,12 @@ Please report issues on [Issues](https://github.com/zPan2327/HyperHand/issues).
 |---|---|---|
 | ![Overview](docs/screenshots/overview-light.png) | ![One-handed and slide-select settings](docs/screenshots/slide-light.png) | ![New key-mapping rule](docs/screenshots/keymap-light.png) |
 
+### Demos (recorded on a real device; the black dot shows the finger touch)
+
+| One-handed mode | Launcher menu slide-select |
+|---|---|
+| ![One-handed mode](docs/screenshots/onehand-demo.gif) | ![Launcher menu slide-select](docs/screenshots/slide-demo.gif) |
+
 ## Requirements
 
 | Item | Requirement |

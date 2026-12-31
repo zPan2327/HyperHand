@@ -40,6 +40,12 @@ HyperHand 是面向小米 **HyperOS 3 / 4** 的 LSPosed 模块，只改「触发
 |---|---|---|
 | ![概览](docs/screenshots/overview-light.png) | ![单手模式与滑选设置](docs/screenshots/slide-light.png) | ![新建按键映射规则](docs/screenshots/keymap-light.png) |
 
+### 动图演示（真机实录，黑点为手指触点）
+
+| 单手模式增强 | 快捷菜单滑选 |
+|---|---|
+| ![单手模式增强](docs/screenshots/onehand-demo.gif) | ![快捷菜单滑选](docs/screenshots/slide-demo.gif) |
+
 ## 支持环境
 
 | 项目 | 要求 |
